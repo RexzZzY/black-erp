@@ -120,7 +120,11 @@ export default function DashboardPage() {
           <UserCheck className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
           <Select value={selectedAgentId} onValueChange={(val) => val && setSelectedAgentId(val)}>
             <SelectTrigger className="border-0 focus:ring-0 focus:ring-offset-0 h-8 bg-transparent w-full">
-              <SelectValue placeholder="All Sales Agents" />
+              <SelectValue placeholder="All Sales Agents">
+                {selectedAgentId === 'ALL'
+                  ? 'All Sales Agents'
+                  : agents.find(a => a.id === selectedAgentId)?.name}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All Sales Agents</SelectItem>

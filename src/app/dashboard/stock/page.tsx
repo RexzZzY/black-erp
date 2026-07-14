@@ -340,7 +340,11 @@ export default function StockPage() {
               <UserCheck className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
               <Select value={selectedAgentId} onValueChange={(val) => val && setSelectedAgentId(val)}>
                 <SelectTrigger className="border-0 focus:ring-0 focus:ring-offset-0 h-8 bg-transparent w-full">
-                  <SelectValue placeholder="Select Agent" />
+                  <SelectValue placeholder="Select Agent">
+                    {selectedAgentId
+                      ? agents.find((a) => a.id === selectedAgentId)?.name
+                      : undefined}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {agents.map(agent => (
@@ -593,7 +597,11 @@ export default function StockPage() {
                       <Label>Destination Agent (To)</Label>
                       <Select value={transferDestAgentId} onValueChange={(val) => val && setTransferDestAgentId(val)}>
                         <SelectTrigger className="bg-card">
-                          <SelectValue placeholder="Select Destination" />
+                          <SelectValue placeholder="Select Destination">
+                            {transferDestAgentId
+                              ? agents.find((a) => a.id === transferDestAgentId)?.name
+                              : undefined}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {agents
