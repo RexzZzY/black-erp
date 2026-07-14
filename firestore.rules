@@ -17,6 +17,15 @@ service cloud.firestore {
       return isAuth() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'agent';
     }
 
+    // Helper to check if the user is the owner of a project (either by UID, legacy email fallback, or if admin)
+    function isProjectOwner(projectId) {
+      return isAuth() && (
+        get(/databases/$(database)/documents/projects/$(projectId)).data.created_by_uid == request.auth.uid ||
+        get(/databases/$(database)/documents/projects/$(projectId)).data.created_by == request.auth.token.email ||
+        isAdmin()
+      );
+    }
+
     match /users/{userId} {
       allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
       allow create: if isAuth() && request.auth.uid == userId && (request.resource.data.role == 'agent' || request.resource.data.role == 'admin');
@@ -25,43 +34,63 @@ service cloud.firestore {
     }
 
     match /projects/{projectId} {
-      allow read, write: if isAuth();
+      allow read: if isAuth() && (resource.data.created_by_uid == request.auth.uid || resource.data.created_by == request.auth.token.email || isAdmin());
+      allow create: if isAuth() && (request.resource.data.created_by_uid == request.auth.uid || request.resource.data.created_by == request.auth.token.email || isAdmin());
+      allow update, delete: if isAuth() && (resource.data.created_by_uid == request.auth.uid || resource.data.created_by == request.auth.token.email || isAdmin());
     }
 
     match /products/{productId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /skus/{skuId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /stores/{storeId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /customers/{customerId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /sales_agents/{agentId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /invoices/{invoiceId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /commissions/{commissionId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /inventory_transactions/{txId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
 
     match /stock_levels/{stockLevelId} {
-      allow read, write: if isAuth();
+      allow read, delete: if isAuth() && isProjectOwner(resource.data.project_id);
+      allow create: if isAuth() && isProjectOwner(request.resource.data.project_id);
+      allow update: if isAuth() && isProjectOwner(resource.data.project_id) && request.resource.data.project_id == resource.data.project_id;
     }
   }
 }

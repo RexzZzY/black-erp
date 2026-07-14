@@ -33,7 +33,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const refreshProjects = async () => {
     if (!user) return;
     try {
-      const list = await getProjects();
+      const list = await getProjects(user.email || undefined, user.uid);
       setProjects(list);
       
       // Try to recover active project from localStorage if it's in the list
@@ -75,11 +75,11 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const createProject = async (name: string): Promise<string> => {
     if (!user || !user.email) throw new Error('Authentication required.');
-    const projectId = await apiCreateProject(name, user.email);
+    const projectId = await apiCreateProject(name, user.email, user.uid);
     await refreshProjects();
     
     // Auto-select the newly created project
-    const newProj = { id: projectId, name, created_by: user.email };
+    const newProj = { id: projectId, name, created_by: user.email, created_by_uid: user.uid };
     selectProject(newProj);
     
     return projectId;
