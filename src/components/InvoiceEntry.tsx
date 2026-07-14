@@ -5,7 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { getDealers, DealerData } from '@/services/dealerService';
 import { submitInvoice } from '@/services/invoiceService';
-import '../index.css';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Loader2, BookOpen, Trash2, Plus } from 'lucide-react';
 
 interface LineItemDraft {
   id: string; // internal id for rendering
@@ -60,8 +66,6 @@ export const InvoiceEntry: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [showCatalogHint, setShowCatalogHint] = useState(false);
   
-  const storeInputRef = useRef<HTMLSelectElement>(null);
-
   // Fetch dealers from database
   useEffect(() => {
     const fetchStores = async () => {
@@ -77,8 +81,6 @@ export const InvoiceEntry: React.FC = () => {
 
   // Global focus management & Command Palette mock
   useEffect(() => {
-    storeInputRef.current?.focus();
-    
     const handleGlobalKeyDown = (e: globalThis.KeyboardEvent) => {
       // Command Palette Trigger (Ctrl+K or Cmd+K)
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
@@ -153,6 +155,25 @@ export const InvoiceEntry: React.FC = () => {
     });
   };
 
+  const removeRow = (index: number) => {
+    if (lineItems.length === 1) {
+      setLineItems([{ id: 'initial-0', sku_id: '', qty: '', unit_price: '' }]);
+      setActiveRow(0);
+      return;
+    }
+    setLineItems(prev => prev.filter((_, i) => i !== index));
+    setActiveRow(Math.max(0, index - 1));
+  };
+
+  const addRow = () => {
+    const newId = Date.now().toString();
+    setLineItems(prev => [...prev, { id: newId, sku_id: '', qty: '', unit_price: '' }]);
+    setActiveRow(lineItems.length);
+    setTimeout(() => {
+      document.getElementById(`sku-${lineItems.length}`)?.focus();
+    }, 0);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
@@ -215,161 +236,199 @@ export const InvoiceEntry: React.FC = () => {
   };
 
   return (
-    <div className="terminal-container" style={{ margin: '0 auto', maxWidth: '850px' }}>
-      <div className="terminal-header">
-        <h1>Ceylon Rasa ERP // INVOICE_ENTRY</h1>
-        <div className="cmd-palette-hint">Cmd/Ctrl + K : Toggle SKU Codes List</div>
-      </div>
-
-      {showCatalogHint && (
-        <div style={{
-          border: '1px solid #333',
-          background: '#090909',
-          padding: '15px',
-          borderRadius: '4px',
-          marginBottom: '20px',
-          maxHeight: '220px',
-          overflowY: 'auto',
-          fontSize: '0.8rem'
-        }}>
-          <div style={{ color: '#00ffcc', fontWeight: 'bold', marginBottom: '8px', textTransform: 'uppercase' }}>
-            System SKU Catalog codes:
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px' }}>
-            {SPICE_CATALOG.map((cat, idx) => (
-              <div key={idx} style={{ color: '#aaa', fontFamily: 'monospace' }}>
-                <span style={{ color: '#00ffcc' }}>{cat.sku_id}</span>: {cat.product_name} ({cat.weight_category})
-              </div>
-            ))}
-          </div>
+    <Card className="border border-border shadow-md">
+      <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
+        <div>
+          <CardTitle className="text-xl font-bold">New Invoice Transaction</CardTitle>
+          <CardDescription>Enter SKU code, quantity, and unit prices</CardDescription>
         </div>
-      )}
+        <div className="flex flex-wrap gap-2">
+          <Button 
+            type="button" 
+            variant="outline" 
+            size="sm"
+            onClick={() => setShowCatalogHint(!showCatalogHint)}
+            className="cursor-pointer"
+          >
+            <BookOpen className="mr-2 h-4 w-4" />
+            {showCatalogHint ? 'Hide Catalog' : 'Show SKU Codes'}
+          </Button>
+        </div>
+      </CardHeader>
       
       <form onSubmit={handleSubmit}>
-        <div className="input-group">
-          <label htmlFor="store_select">Select Store / Dealer [Enter]</label>
-          <select
-            ref={storeInputRef}
-            id="store_select"
-            className="input-control"
-            value={selectedStoreId}
-            onChange={(e) => setSelectedStoreId(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                document.getElementById('sku-0')?.focus();
-              }
-            }}
-            required
-            style={{
-              background: 'transparent',
-              color: 'var(--text-color)',
-              border: '1px solid var(--border-color)',
-              cursor: 'pointer'
-            }}
-          >
-            <option value="" style={{ background: '#000' }}>-- SELECT STORE --</option>
-            {dealers.map((dealer) => (
-              <option key={dealer.id} value={dealer.id} style={{ background: '#000' }}>
-                {dealer.name} ({dealer.owner_name})
-              </option>
-            ))}
-          </select>
-        </div>
+        <CardContent className="space-y-6 pt-6">
+          {showCatalogHint && (
+            <div className="rounded-md border border-border bg-muted/40 p-4 max-h-[220px] overflow-y-auto">
+              <h3 className="text-sm font-bold text-foreground mb-3 uppercase tracking-wider">
+                System SKU Catalog Codes
+              </h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 text-xs font-mono text-muted-foreground">
+                {SPICE_CATALOG.map((cat, idx) => (
+                  <div key={idx} className="p-1 hover:bg-muted rounded">
+                    <span className="font-bold text-primary">{cat.sku_id}</span>: {cat.product_name} ({cat.weight_category})
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-        <table className="line-items-table">
-          <thead>
-            <tr>
-              <th style={{ width: '5%' }}>#</th>
-              <th style={{ width: '35%' }}>SKU_ID [e.g. CP-100G]</th>
-              <th style={{ width: '15%' }}>QTY</th>
-              <th style={{ width: '20%' }}>UNIT_PRICE</th>
-              <th style={{ width: '25%', textAlign: 'right' }}>L_TOTAL</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lineItems.map((item, index) => {
-              const lTotal = (parseFloat(item.qty) || 0) * (parseFloat(item.unit_price) || 0);
-              return (
-                <tr key={item.id} className={activeRow === index ? 'active-row' : ''}>
-                  <td style={{ color: '#666' }}>{(index + 1).toString().padStart(2, '0')}</td>
-                  <td>
-                    <input
-                      id={`sku-${index}`}
-                      type="text"
-                      value={item.sku_id}
-                      onChange={(e) => updateLineItem(index, 'sku_id', e.target.value.toUpperCase())}
-                      onKeyDown={(e) => handleKeyDown(e, index, 'sku_id')}
-                      onFocus={() => setActiveRow(index)}
-                      placeholder="SKU..."
-                      autoComplete="off"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      id={`qty-${index}`}
-                      type="number"
-                      value={item.qty}
-                      onChange={(e) => updateLineItem(index, 'qty', e.target.value)}
-                      onKeyDown={(e) => handleKeyDown(e, index, 'qty')}
-                      onFocus={() => setActiveRow(index)}
-                      placeholder="0"
-                      autoComplete="off"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      id={`price-${index}`}
-                      type="number"
-                      value={item.unit_price}
-                      onChange={(e) => updateLineItem(index, 'unit_price', e.target.value)}
-                      onKeyDown={(e) => handleKeyDown(e, index, 'unit_price')}
-                      onFocus={() => setActiveRow(index)}
-                      placeholder="0.00"
-                      autoComplete="off"
-                    />
-                  </td>
-                  <td style={{ textAlign: 'right', paddingRight: '12px' }}>
-                    Rs. {lTotal.toFixed(2)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        <div className="total-row" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
-          <div>
-            <span style={{ fontSize: '0.9rem', color: '#888' }}>COMMISSION (5%):</span>
-            <span style={{ fontSize: '1.1rem', color: '#ffff33', marginLeft: '10px', fontFamily: 'monospace' }}>
-              Rs. {(totalAmount * 0.05).toFixed(2)}
-            </span>
+          <div className="space-y-2">
+            <Label htmlFor="store_select">Select Store / Dealer</Label>
+            <Select 
+              value={selectedStoreId} 
+              onValueChange={(val) => {
+                if (val) {
+                  setSelectedStoreId(val);
+                  setTimeout(() => {
+                    document.getElementById('sku-0')?.focus();
+                  }, 0);
+                }
+              }}
+            >
+              <SelectTrigger id="store_select" className="w-full">
+                <SelectValue placeholder="-- Select Store --" />
+              </SelectTrigger>
+              <SelectContent>
+                {dealers.map((dealer) => (
+                  <SelectItem key={dealer.id} value={dealer.id!}>
+                    {dealer.name} ({dealer.owner_name})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          <div>
-            <span>SUBTOTAL:</span>
-            <span className="total-amount">Rs. {totalAmount.toFixed(2)}</span>
-          </div>
-        </div>
 
-        <div className="status-bar">
-          <div>[CTRL+S] to SUBMIT // [CTRL+K] to SHOW SKUS</div>
-          <button
-            type="submit"
-            disabled={submitting}
-            style={{
-              background: 'transparent',
-              color: 'var(--accent-color)',
-              border: '1px solid var(--accent-color)',
-              padding: '2px 8px',
-              fontFamily: 'monospace',
-              fontSize: '0.8rem',
-              cursor: submitting ? 'wait' : 'pointer'
-            }}
+          <div className="border border-border rounded-md overflow-hidden bg-card">
+            <Table>
+              <TableHeader className="bg-muted/50">
+                <TableRow>
+                  <TableHead className="w-[50px] text-center">#</TableHead>
+                  <TableHead className="w-[280px]">SKU ID (e.g. CP-100G)</TableHead>
+                  <TableHead className="w-[120px]">Qty</TableHead>
+                  <TableHead className="w-[150px]">Unit Price</TableHead>
+                  <TableHead className="text-right">Line Total</TableHead>
+                  <TableHead className="w-[60px] text-center"></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {lineItems.map((item, index) => {
+                  const lTotal = (parseFloat(item.qty) || 0) * (parseFloat(item.unit_price) || 0);
+                  const isActive = activeRow === index;
+                  return (
+                    <TableRow key={item.id} className={isActive ? 'bg-primary/5 hover:bg-primary/5' : 'hover:bg-muted/30'}>
+                      <TableCell className="text-center font-mono text-sm text-muted-foreground">
+                        {(index + 1).toString().padStart(2, '0')}
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          id={`sku-${index}`}
+                          type="text"
+                          value={item.sku_id}
+                          onChange={(e) => updateLineItem(index, 'sku_id', e.target.value.toUpperCase())}
+                          onKeyDown={(e) => handleKeyDown(e, index, 'sku_id')}
+                          onFocus={() => setActiveRow(index)}
+                          placeholder="Enter SKU..."
+                          className="font-mono h-8 uppercase bg-transparent"
+                          autoComplete="off"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          id={`qty-${index}`}
+                          type="number"
+                          value={item.qty}
+                          onChange={(e) => updateLineItem(index, 'qty', e.target.value)}
+                          onKeyDown={(e) => handleKeyDown(e, index, 'qty')}
+                          onFocus={() => setActiveRow(index)}
+                          placeholder="0"
+                          className="font-mono h-8 bg-transparent"
+                          autoComplete="off"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          id={`price-${index}`}
+                          type="number"
+                          value={item.unit_price}
+                          onChange={(e) => updateLineItem(index, 'unit_price', e.target.value)}
+                          onKeyDown={(e) => handleKeyDown(e, index, 'unit_price')}
+                          onFocus={() => setActiveRow(index)}
+                          placeholder="0.00"
+                          className="font-mono h-8 bg-transparent"
+                          autoComplete="off"
+                        />
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold pr-4">
+                        Rs. {lTotal.toFixed(2)}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => removeRow(index)}
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="flex justify-between items-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addRow}
+              className="cursor-pointer"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Add Row
+            </Button>
+            
+            <div className="flex flex-col items-end gap-1.5 font-mono text-sm">
+              <div className="flex gap-4">
+                <span className="text-muted-foreground">Commission (5%):</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400">
+                  Rs. {(totalAmount * 0.05).toFixed(2)}
+                </span>
+              </div>
+              <div className="flex gap-4 text-base border-t border-border pt-1.5">
+                <span className="font-semibold">Subtotal:</span>
+                <span className="font-bold text-primary">
+                  Rs. {totalAmount.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+
+        <CardFooter className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border pt-6 bg-muted/20">
+          <div className="text-xs text-muted-foreground font-mono">
+            [Ctrl + S] to Submit // [Ctrl + K] to Toggle SKU Codes
+          </div>
+          <Button 
+            type="submit" 
+            disabled={submitting} 
+            className="w-full sm:w-auto cursor-pointer"
           >
-            {submitting ? 'RECORDING...' : 'MODE: INSERT'}
-          </button>
-        </div>
+            {submitting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Recording Invoice...
+              </>
+            ) : (
+              'Submit Invoice'
+            )}
+          </Button>
+        </CardFooter>
       </form>
-    </div>
+    </Card>
   );
 };

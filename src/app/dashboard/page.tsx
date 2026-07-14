@@ -4,6 +4,12 @@ import React, { useEffect, useState } from 'react';
 import { getInvoices, InvoiceData } from '@/services/invoiceService';
 import { getStockLevels, StockLevel } from '@/services/stockService';
 import Link from 'next/link';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Loader2, Plus, ArrowUpRight, TrendingUp, AlertCircle, Award, Package } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export default function DashboardPage() {
   const [invoices, setInvoices] = useState<InvoiceData[]>([]);
@@ -30,8 +36,11 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div style={{ fontFamily: 'monospace', color: '#00ffcc' }}>
-        [FETCHING_SYSTEM_DATA...]
+      <div className="flex h-[50vh] items-center justify-center">
+        <div className="flex flex-col items-center gap-2">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <span className="text-sm text-muted-foreground">Fetching system data...</span>
+        </div>
       </div>
     );
   }
@@ -49,179 +58,155 @@ export default function DashboardPage() {
   }, 0);
 
   const stats = [
-    { label: 'TOTAL SALES', value: `Rs. ${totalSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: '#00ffcc' },
-    { label: 'UNPAID INVOICES', value: `Rs. ${unpaidSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: '#ff3333' },
-    { label: 'PARTNER COMMISSIONS', value: `Rs. ${totalCommissions.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: '#ffff33' },
-    { label: 'STOCK HOLDING VALUE', value: `Rs. ${totalStockValuation.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, color: '#3399ff' }
+    { 
+      label: 'Total Sales', 
+      value: `Rs. ${totalSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 
+      icon: TrendingUp,
+      className: 'text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-950 bg-emerald-50/50 dark:bg-emerald-950/20'
+    },
+    { 
+      label: 'Unpaid Invoices', 
+      value: `Rs. ${unpaidSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 
+      icon: AlertCircle,
+      className: 'text-destructive border-destructive/20 bg-destructive/5'
+    },
+    { 
+      label: 'Partner Commissions', 
+      value: `Rs. ${totalCommissions.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 
+      icon: Award,
+      className: 'text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-950 bg-amber-50/50 dark:bg-amber-950/20'
+    },
+    { 
+      label: 'Stock Holding Value', 
+      value: `Rs. ${totalStockValuation.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 
+      icon: Package,
+      className: 'text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-950 bg-blue-50/50 dark:bg-blue-950/20'
+    }
   ];
 
   return (
-    <div>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderBottom: '1px dashed #333',
-        paddingBottom: '15px',
-        marginBottom: '30px'
-      }}>
-        <h1 style={{ margin: 0, textTransform: 'uppercase', color: '#00ffcc', fontSize: '1.5rem', letterSpacing: '0.05em' }}>
-          CONTROL_CENTER // DASHBOARD
-        </h1>
-        <div style={{ fontSize: '0.85rem', color: '#888' }}>
-          LAST_REFRESH: {new Date().toLocaleTimeString()}
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Control Center</h1>
+          <p className="text-muted-foreground text-sm">ERP Overview & Diagnostics</p>
+        </div>
+        <div className="text-xs text-muted-foreground font-mono">
+          Last Refresh: {new Date().toLocaleTimeString()}
         </div>
       </div>
 
       {/* Grid Stats */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-        gap: '20px',
-        marginBottom: '40px'
-      }}>
-        {stats.map((stat, idx) => (
-          <div key={idx} style={{
-            border: '1px solid #333',
-            background: '#000',
-            padding: '20px',
-            borderRadius: '4px',
-            boxShadow: '0 4px 10px rgba(0,0,0,0.5)',
-            borderTop: `4px solid ${stat.color}`
-          }}>
-            <div style={{ fontSize: '0.8rem', color: '#888', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px' }}>
-              {stat.label}
-            </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 'bold', color: stat.color, fontFamily: 'monospace' }}>
-              {stat.value}
-            </div>
-          </div>
-        ))}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {stats.map((stat, idx) => {
+          const Icon = stat.icon;
+          return (
+            <Card key={idx} className={`shadow-sm border ${stat.className}`}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {stat.label}
+                </CardTitle>
+                <Icon className="h-4 w-4 opacity-75" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-lg font-bold tracking-tight font-mono">{stat.value}</div>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
 
       {/* Quick Action Commands */}
-      <div style={{
-        border: '1px solid #333',
-        background: '#000',
-        padding: '20px',
-        borderRadius: '4px',
-        marginBottom: '40px'
-      }}>
-        <div style={{ color: '#00ffcc', marginBottom: '15px', textTransform: 'uppercase', fontSize: '0.9rem', letterSpacing: '0.05em' }}>
-          &gt;_ QUICK_ACTIONS
-        </div>
-        <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
-          <Link href="/dashboard/invoices/new" style={{
-            color: '#0d0d0d',
-            background: '#00ffcc',
-            padding: '10px 20px',
-            textDecoration: 'none',
-            fontSize: '0.9rem',
-            fontWeight: 'bold',
-            borderRadius: '2px',
-            fontFamily: 'monospace',
-            textTransform: 'uppercase'
-          }}>
+      <Card className="border border-border shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            Quick Actions
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-4">
+          <Link 
+            href="/dashboard/invoices/new" 
+            className={cn(buttonVariants({ variant: "default" }), "cursor-pointer")}
+          >
+            <Plus className="mr-2 h-4 w-4" />
             Create New Invoice
           </Link>
-          <Link href="/dashboard/stock" style={{
-            color: '#00ffcc',
-            border: '1px solid #00ffcc',
-            background: 'transparent',
-            padding: '9px 19px',
-            textDecoration: 'none',
-            fontSize: '0.9rem',
-            borderRadius: '2px',
-            fontFamily: 'monospace',
-            textTransform: 'uppercase'
-          }}>
+          <Link 
+            href="/dashboard/stock" 
+            className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer")}
+          >
             Adjust/Replenish Stock
           </Link>
-          <Link href="/dashboard/dealers" style={{
-            color: '#f2f2f2',
-            border: '1px solid #333',
-            background: '#111',
-            padding: '9px 19px',
-            textDecoration: 'none',
-            fontSize: '0.9rem',
-            borderRadius: '2px',
-            fontFamily: 'monospace',
-            textTransform: 'uppercase'
-          }}>
+          <Link 
+            href="/dashboard/dealers" 
+            className={cn(buttonVariants({ variant: "secondary" }), "cursor-pointer")}
+          >
             Register Dealer Store
           </Link>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Recent Invoices Log */}
-      <div style={{
-        border: '1px solid #333',
-        background: '#000',
-        padding: '20px',
-        borderRadius: '4px'
-      }}>
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '15px',
-          borderBottom: '1px solid #111',
-          paddingBottom: '10px'
-        }}>
-          <span style={{ color: '#00ffcc', textTransform: 'uppercase', fontSize: '0.9rem', letterSpacing: '0.05em' }}>
-            RECENT_TRANSACTION_LEDGER
-          </span>
-          <Link href="/dashboard/invoices" style={{ color: '#aaa', fontSize: '0.8rem', textDecoration: 'underline' }}>
+      <Card className="border border-border shadow-sm">
+        <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
+          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            Recent Transaction Ledger
+          </CardTitle>
+          <Link 
+            href="/dashboard/invoices" 
+            className={cn(buttonVariants({ variant: "link", size: "sm" }), "cursor-pointer flex items-center gap-1")}
+          >
             View All Invoices
+            <ArrowUpRight className="h-3 w-3" />
           </Link>
-        </div>
-
-        {invoices.length === 0 ? (
-          <div style={{ color: '#666', fontSize: '0.9rem', fontStyle: 'italic', padding: '10px 0' }}>
-            No sales logged. Initiate a transaction above.
-          </div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #333', color: '#888', textTransform: 'uppercase' }}>
-                <th style={{ textAlign: 'left', padding: '10px' }}>INV_NO</th>
-                <th style={{ textAlign: 'left', padding: '10px' }}>STORE / CUSTOMER</th>
-                <th style={{ textAlign: 'left', padding: '10px' }}>DATE</th>
-                <th style={{ textAlign: 'right', padding: '10px' }}>TOTAL_BILL</th>
-                <th style={{ textAlign: 'center', padding: '10px' }}>STATUS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoices.slice(0, 5).map((inv, idx) => (
-                <tr key={idx} style={{ borderBottom: '1px solid #151515', color: '#f2f2f2' }}>
-                  <td style={{ padding: '10px', color: '#00ffcc' }}>{inv.invoice_no}</td>
-                  <td style={{ padding: '10px' }}>{inv.store_name}</td>
-                  <td style={{ padding: '10px' }}>
-                    {inv.timestamp?.seconds 
-                      ? new Date(inv.timestamp.seconds * 1000).toLocaleDateString()
-                      : new Date().toLocaleDateString()}
-                  </td>
-                  <td style={{ padding: '10px', textAlign: 'right', fontFamily: 'monospace' }}>
-                    Rs. {inv.total_amount.toFixed(2)}
-                  </td>
-                  <td style={{ padding: '10px', textAlign: 'center' }}>
-                    <span style={{
-                      color: inv.paid_status === 'PAID' ? '#00ffcc' : '#ff3333',
-                      border: `1px solid ${inv.paid_status === 'PAID' ? '#00ffcc' : '#ff3333'}`,
-                      fontSize: '0.75rem',
-                      padding: '2px 6px',
-                      borderRadius: '2px',
-                      textTransform: 'uppercase'
-                    }}>
-                      {inv.paid_status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+        </CardHeader>
+        <CardContent className="pt-6">
+          {invoices.length === 0 ? (
+            <div className="text-sm text-muted-foreground italic py-4">
+              No sales logged. Initiate a transaction above.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Inv No</TableHead>
+                    <TableHead>Store / Customer</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Total Bill</TableHead>
+                    <TableHead className="text-center">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {invoices.slice(0, 5).map((inv, idx) => (
+                    <TableRow key={idx}>
+                      <TableCell className="font-mono font-semibold text-primary">{inv.invoice_no}</TableCell>
+                      <TableCell>{inv.store_name}</TableCell>
+                      <TableCell>
+                        {inv.timestamp?.seconds 
+                          ? new Date(inv.timestamp.seconds * 1000).toLocaleDateString()
+                          : new Date().toLocaleDateString()}
+                      </TableCell>
+                      <TableCell className="text-right font-mono">
+                        Rs. {inv.total_amount.toFixed(2)}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Badge 
+                          variant={inv.paid_status === 'PAID' ? 'default' : 'destructive'}
+                          className="font-semibold uppercase text-[10px] tracking-wider"
+                        >
+                          {inv.paid_status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -3,33 +3,25 @@
 import React from 'react';
 import { InvoiceEntry } from '@/components/InvoiceEntry';
 import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
+import { ArrowLeft } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export default function NewInvoicePage() {
   return (
-    <div>
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '20px',
-        borderBottom: '1px dashed #333',
-        paddingBottom: '15px',
-        marginBottom: '30px'
-      }}>
-        <Link href="/dashboard/invoices" style={{
-          color: '#aaa',
-          textDecoration: 'none',
-          fontSize: '0.9rem',
-          fontFamily: 'monospace',
-          border: '1px solid #333',
-          padding: '4px 10px',
-          borderRadius: '2px',
-          background: '#111'
-        }}>
-          &lt;- BACK
+    <div className="space-y-6">
+      <div className="flex items-center gap-4 border-b border-border pb-5">
+        <Link 
+          href="/dashboard/invoices" 
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "cursor-pointer")}
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back
         </Link>
-        <h1 style={{ margin: 0, textTransform: 'uppercase', color: '#00ffcc', fontSize: '1.5rem', letterSpacing: '0.05em' }}>
-          NEW_INVOICE_TRANSACTION
-        </h1>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Invoice Entry</h1>
+          <p className="text-muted-foreground text-sm">Log a new sales transaction</p>
+        </div>
       </div>
 
       <InvoiceEntry />

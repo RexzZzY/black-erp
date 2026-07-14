@@ -13,6 +13,14 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Loader2, Plus, X, Package, DollarSign, Database, History } from 'lucide-react';
 
 interface FlatTransaction {
   id: string;
@@ -46,11 +54,9 @@ export default function StockPage() {
   const fetchStockData = async () => {
     setLoading(true);
     try {
-      // 1. Fetch stock matrix
       const matrixData = await getStockMatrix();
       setMatrix(matrixData);
 
-      // 2. Fetch 10 most recent transactions
       const txRef = collection(db, 'inventory_transactions');
       const q = query(txRef, orderBy('timestamp', 'desc'), limit(10));
       const txSnap = await getDocs(q);
@@ -59,7 +65,6 @@ export default function StockPage() {
         list.push({ id: doc.id, ...doc.data() } as FlatTransaction);
       });
       setRecentTransactions(list);
-
     } catch (err) {
       console.error('Error fetching stock data:', err);
     } finally {
@@ -85,14 +90,6 @@ export default function StockPage() {
 
     try {
       const skuId = getSkuId(selectedProduct, selectedWeight);
-      
-      // Determine positive/negative quantities based on transaction type
-      // Replenishment (Inbound) -> Positive
-      // Damage -> Negative
-      // Adjustment -> depends on user choice. For simplicity, Adjustment increases stock, 
-      // but let's allow negative adjustments if we add a toggle or support negative input.
-      // Let's support negative adjustments or let adjustments default to positive,
-      // and damages default to negative.
       let finalQuantity = qtyNum;
       if (movementType === 'Damage') {
         finalQuantity = -Math.abs(qtyNum);
@@ -108,12 +105,9 @@ export default function StockPage() {
         recorded_by: user?.email || 'System'
       });
 
-      // Clear Form & Close
       setQuantity('');
       setNotes('');
       setShowLogForm(false);
-      
-      // Refresh
       await fetchStockData();
     } catch (err: any) {
       console.error(err);
@@ -131,7 +125,7 @@ export default function StockPage() {
     Object.keys(matrix).forEach(prod => {
       Object.keys(matrix[prod]).forEach(w => {
         const item = matrix[prod][w];
-        const price = item.average_selling_price || 500; // Placeholder price default
+        const price = item.average_selling_price || 500;
         totalStockValuation += item.current_stock * price;
         totalUnitsStock += item.current_stock;
       });
@@ -139,293 +133,288 @@ export default function StockPage() {
   }
 
   return (
-    <div>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderBottom: '1px dashed #333',
-        paddingBottom: '15px',
-        marginBottom: '30px'
-      }}>
-        <h1 style={{ margin: 0, textTransform: 'uppercase', color: '#00ffcc', fontSize: '1.5rem', letterSpacing: '0.05em' }}>
-          STOCK_REGISTRY // INVENTORY
-        </h1>
-        <button 
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Stock Registry</h1>
+          <p className="text-muted-foreground text-sm">Warehouse inventory levels and stock movements</p>
+        </div>
+        <Button 
           onClick={() => setShowLogForm(!showLogForm)}
-          style={{
-            background: 'var(--focus-bg)',
-            color: '#00ffcc',
-            border: '1px solid #00ffcc',
-            padding: '8px 16px',
-            fontFamily: 'monospace',
-            cursor: 'pointer',
-            textTransform: 'uppercase',
-            fontSize: '0.85rem'
-          }}
+          variant={showLogForm ? 'secondary' : 'default'}
+          className="cursor-pointer"
         >
-          {showLogForm ? '[Close Panel]' : '[+ Log Stock Movement]'}
-        </button>
-      </div>
-
-      {/* Quick Overview Widgets */}
-      <div style={{
-        display: 'flex',
-        gap: '20px',
-        marginBottom: '30px'
-      }}>
-        <div style={{ flex: 1, border: '1px solid #333', background: '#000', padding: '15px 20px', borderRadius: '4px' }}>
-          <div style={{ fontSize: '0.75rem', color: '#888', textTransform: 'uppercase', marginBottom: '5px' }}>
-            Total Warehouse Units
-          </div>
-          <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#00ffcc', fontFamily: 'monospace' }}>
-            {totalUnitsStock} Units
-          </div>
-        </div>
-        <div style={{ flex: 1, border: '1px solid #333', background: '#000', padding: '15px 20px', borderRadius: '4px' }}>
-          <div style={{ fontSize: '0.75rem', color: '#888', textTransform: 'uppercase', marginBottom: '5px' }}>
-            Estimated Stock Valuation (LKR)
-          </div>
-          <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#3399ff', fontFamily: 'monospace' }}>
-            Rs. {totalStockValuation.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-          </div>
-        </div>
-      </div>
-
-      {/* Log Stock Transaction Form Panel */}
-      {showLogForm && (
-        <div style={{
-          border: '1px solid #00ffcc',
-          background: '#000',
-          padding: '25px',
-          borderRadius: '4px',
-          marginBottom: '30px',
-          boxShadow: '0 4px 20px rgba(0, 255, 204, 0.15)'
-        }}>
-          <h2 style={{ fontSize: '1.1rem', color: '#00ffcc', textTransform: 'uppercase', marginTop: 0, marginBottom: '20px', letterSpacing: '0.05em' }}>
-            LOG_STOCK_TRANSACTION
-          </h2>
-
-          {formError && (
-            <div style={{ color: 'var(--error-color)', marginBottom: '15px', fontSize: '0.85rem' }}>
-              ERR: {formError}
-            </div>
+          {showLogForm ? (
+            <>
+              <X className="mr-2 h-4 w-4" />
+              Close Panel
+            </>
+          ) : (
+            <>
+              <Plus className="mr-2 h-4 w-4" />
+              Log Stock Movement
+            </>
           )}
+        </Button>
+      </div>
 
-          <form onSubmit={handleLogTransaction} style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '15px' }}>
-            <div className="input-group">
-              <label>Product / Spice</label>
-              <select
-                className="input-control"
-                value={selectedProduct}
-                onChange={(e) => setSelectedProduct(e.target.value)}
-                style={{ background: '#000', color: '#fff', cursor: 'pointer' }}
-              >
-                {SPICE_PRODUCTS.map(p => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-            </div>
+      {/* Widgets */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="shadow-sm border border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Total Warehouse Units
+            </CardTitle>
+            <Package className="h-4 w-4 text-primary animate-pulse" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-mono text-primary">{totalUnitsStock} Units</div>
+          </CardContent>
+        </Card>
 
-            <div className="input-group">
-              <label>Weight Category</label>
-              <select
-                className="input-control"
-                value={selectedWeight}
-                onChange={(e) => setSelectedWeight(e.target.value)}
-                style={{ background: '#000', color: '#fff', cursor: 'pointer' }}
-              >
-                {WEIGHT_CATEGORIES.map(w => (
-                  <option key={w} value={w}>{w}</option>
-                ))}
-              </select>
+        <Card className="shadow-sm border border-border">
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Estimated Stock Valuation
+            </CardTitle>
+            <DollarSign className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400">
+              Rs. {totalStockValuation.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </div>
+          </CardContent>
+        </Card>
+      </div>
 
-            <div className="input-group">
-              <label>Transaction Type</label>
-              <select
-                className="input-control"
-                value={movementType}
-                onChange={(e) => setMovementType(e.target.value as any)}
-                style={{ background: '#000', color: '#fff', cursor: 'pointer' }}
-              >
-                <option value="Inbound">Inbound (Restock)</option>
-                <option value="Damage">Damage (Write-off)</option>
-                <option value="Adjustment">Adjustment (Audit)</option>
-              </select>
-            </div>
+      {/* Log Stock Movement Form Panel */}
+      {showLogForm && (
+        <Card className="border border-primary/20 shadow-md bg-muted/10">
+          <CardHeader>
+            <CardTitle className="text-lg font-bold">Log Stock Transaction</CardTitle>
+            <CardDescription>Adjust, restock, or write off damaged items</CardDescription>
+          </CardHeader>
+          <form onSubmit={handleLogTransaction}>
+            <CardContent className="space-y-4">
+              {formError && (
+                <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium">
+                  ERR: {formError}
+                </div>
+              )}
 
-            <div className="input-group">
-              <label>Quantity</label>
-              <input
-                type="number"
-                className="input-control"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                placeholder="e.g. 50"
-                min="1"
-                required
-              />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
+                <div className="space-y-2">
+                  <Label>Product / Spice</Label>
+                  <Select value={selectedProduct} onValueChange={(val) => val && setSelectedProduct(val)}>
+                    <SelectTrigger className="bg-card">
+                      <SelectValue placeholder="Select Spice" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SPICE_PRODUCTS.map(p => (
+                        <SelectItem key={p} value={p}>{p}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <div className="input-group" style={{ gridColumn: 'span 3' }}>
-              <label>Reference Notes / Reason</label>
-              <input
-                type="text"
-                className="input-control"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="e.g. Inbound batch #42, Damaged during transit"
-                autoComplete="off"
-              />
-            </div>
+                <div className="space-y-2">
+                  <Label>Weight Category</Label>
+                  <Select value={selectedWeight} onValueChange={(val) => val && setSelectedWeight(val)}>
+                    <SelectTrigger className="bg-card">
+                      <SelectValue placeholder="Select Weight" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {WEIGHT_CATEGORIES.map(w => (
+                        <SelectItem key={w} value={w}>{w}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end' }}>
-              <button
-                type="submit"
-                disabled={submitting}
-                style={{
-                  background: '#00ffcc',
-                  color: '#0d0d0d',
-                  border: 'none',
-                  padding: '10px 24px',
-                  fontFamily: 'monospace',
-                  fontWeight: 'bold',
-                  cursor: submitting ? 'wait' : 'pointer',
-                  textTransform: 'uppercase',
-                  borderRadius: '2px',
-                  width: '100%',
-                  height: '42px'
-                }}
-              >
-                {submitting ? 'RECORDING...' : 'LOG_ENTRY'}
-              </button>
-            </div>
+                <div className="space-y-2">
+                  <Label>Transaction Type</Label>
+                  <Select value={movementType} onValueChange={(val) => val && setMovementType(val as any)}>
+                    <SelectTrigger className="bg-card">
+                      <SelectValue placeholder="Select Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Inbound">Inbound (Restock)</SelectItem>
+                      <SelectItem value="Damage">Damage (Write-off)</SelectItem>
+                      <SelectItem value="Adjustment">Adjustment (Audit)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="quantity">Quantity</Label>
+                  <Input
+                    id="quantity"
+                    type="number"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    placeholder="e.g. 50"
+                    min="1"
+                    className="bg-card"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="notes">Reference Notes / Reason</Label>
+                <Input
+                  id="notes"
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g. Inbound batch #42, Damaged during transit"
+                  className="bg-card"
+                  autoComplete="off"
+                />
+              </div>
+            </CardContent>
+            
+            <CardFooter className="flex justify-end border-t border-border pt-4 bg-muted/20">
+              <Button type="submit" disabled={submitting} className="cursor-pointer">
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Recording...
+                  </>
+                ) : (
+                  'Log Entry'
+                )}
+              </Button>
+            </CardFooter>
           </form>
-        </div>
+        </Card>
       )}
 
       {/* Stock Matrix Display Grid */}
-      <div style={{
-        border: '1px solid #333',
-        background: '#000',
-        padding: '20px',
-        borderRadius: '4px',
-        marginBottom: '40px'
-      }}>
-        <div style={{ color: '#00ffcc', textTransform: 'uppercase', fontSize: '0.9rem', letterSpacing: '0.05em', marginBottom: '15px', borderBottom: '1px solid #111', paddingBottom: '10px' }}>
-          REALTIME_STOCK_LEVEL_MATRIX
-        </div>
-
-        {loading ? (
-          <div style={{ fontFamily: 'monospace', color: '#888' }}>[COMPILING_MATRIX...]</div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #333', color: '#888' }}>
-                <th style={{ textAlign: 'left', padding: '12px' }}>SPICE / PRODUCT</th>
-                {WEIGHT_CATEGORIES.map(w => (
-                  <th key={w} style={{ textAlign: 'center', padding: '12px' }}>{w.toUpperCase()}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {SPICE_PRODUCTS.map((prod) => (
-                <tr key={prod} style={{ borderBottom: '1px solid #151515' }}>
-                  <td style={{ padding: '12px', color: '#f2f2f2', fontWeight: 'bold' }}>{prod}</td>
-                  {WEIGHT_CATEGORIES.map((w) => {
-                    const cell = matrix[prod]?.[w] || { current_stock: 0, average_selling_price: 0 };
-                    const displayPrice = cell.average_selling_price || 500;
-                    return (
-                      <td key={w} style={{ padding: '12px', textAlign: 'center' }}>
-                        {/* Current Stock */}
-                        <div style={{ fontSize: '1.05rem', fontWeight: 'bold', color: cell.current_stock > 0 ? '#00ffcc' : '#666', fontFamily: 'monospace' }}>
-                          {cell.current_stock}
-                        </div>
-                        {/* Average selling price */}
-                        <div style={{ fontSize: '0.7rem', color: '#888', marginTop: '2px', fontFamily: 'monospace' }}>
-                          Avg: Rs. {displayPrice.toFixed(0)}
-                        </div>
-                        {/* Cell Asset Valuation */}
-                        <div style={{ fontSize: '0.7rem', color: '#3399ff', marginTop: '2px', fontFamily: 'monospace' }}>
-                          Val: Rs. {(cell.current_stock * displayPrice).toFixed(0)}
-                        </div>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <Card className="border border-border shadow-sm">
+        <CardHeader className="border-b border-border pb-4">
+          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+            <Database className="h-4 w-4" />
+            Realtime Stock Level Matrix
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="flex h-32 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span className="ml-2 text-sm text-muted-foreground">Compiling matrix...</span>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="font-semibold">Spice / Product</TableHead>
+                    {WEIGHT_CATEGORIES.map(w => (
+                      <TableHead key={w} className="text-center font-semibold uppercase">{w}</TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {SPICE_PRODUCTS.map((prod) => (
+                    <TableRow key={prod} className="hover:bg-muted/50 transition-colors">
+                      <TableCell className="font-bold text-foreground">{prod}</TableCell>
+                      {WEIGHT_CATEGORIES.map((w) => {
+                        const cell = matrix[prod]?.[w] || { current_stock: 0, average_selling_price: 0 };
+                        const displayPrice = cell.average_selling_price || 500;
+                        const hasStock = cell.current_stock > 0;
+                        return (
+                          <TableCell key={w} className="text-center py-4">
+                            <div className={`text-base font-bold font-mono ${hasStock ? 'text-primary' : 'text-muted-foreground'}`}>
+                              {cell.current_stock}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground mt-0.5 font-mono">
+                              Avg: Rs.{displayPrice.toFixed(0)}
+                            </div>
+                            <div className="text-[10px] text-blue-600 dark:text-blue-400 font-mono mt-0.5">
+                              Val: Rs.{(cell.current_stock * displayPrice).toFixed(0)}
+                            </div>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Transaction Ledger Log */}
-      <div style={{
-        border: '1px solid #333',
-        background: '#000',
-        padding: '20px',
-        borderRadius: '4px'
-      }}>
-        <div style={{ color: '#00ffcc', textTransform: 'uppercase', fontSize: '0.9rem', letterSpacing: '0.05em', marginBottom: '15px', borderBottom: '1px solid #111', paddingBottom: '10px' }}>
-          INVENTORY_TRANSACTIONS_LEDGER
-        </div>
+      <Card className="border border-border shadow-sm">
+        <CardHeader className="border-b border-border pb-4">
+          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+            <History className="h-4 w-4" />
+            Inventory Transactions Ledger
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="flex h-32 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span className="ml-2 text-sm text-muted-foreground">Loading transaction history...</span>
+            </div>
+          ) : recentTransactions.length === 0 ? (
+            <div className="text-sm text-muted-foreground italic p-6 text-center">
+              No stock movements registered.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Timestamp</TableHead>
+                    <TableHead>SKU ID</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead className="text-center">Weight</TableHead>
+                    <TableHead className="text-center">Type</TableHead>
+                    <TableHead className="text-right">Quantity</TableHead>
+                    <TableHead className="pl-6">Reference / Notes</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recentTransactions.map((tx) => {
+                    const isInbound = tx.movement_type === 'Inbound';
+                    const isDamage = tx.movement_type === 'Damage';
+                    let badgeVariant: 'default' | 'secondary' | 'destructive' = 'secondary';
+                    if (isInbound) badgeVariant = 'default';
+                    if (isDamage) badgeVariant = 'destructive';
 
-        {loading ? (
-          <div style={{ fontFamily: 'monospace', color: '#888' }}>[LOADING_TRANSACTION_HISTORY...]</div>
-        ) : recentTransactions.length === 0 ? (
-          <div style={{ color: '#666', fontStyle: 'italic', padding: '10px 0' }}>
-            No stock movements registered.
-          </div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #333', color: '#888', textTransform: 'uppercase' }}>
-                <th style={{ textAlign: 'left', padding: '10px' }}>TIMESTAMP</th>
-                <th style={{ textAlign: 'left', padding: '10px' }}>SKU_ID</th>
-                <th style={{ textAlign: 'left', padding: '10px' }}>PRODUCT</th>
-                <th style={{ textAlign: 'center', padding: '10px' }}>WEIGHT</th>
-                <th style={{ textAlign: 'center', padding: '10px' }}>TYPE</th>
-                <th style={{ textAlign: 'right', padding: '10px' }}>QUANTITY</th>
-                <th style={{ textAlign: 'left', padding: '10px', paddingLeft: '20px' }}>REFERENCE / NOTES</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentTransactions.map((tx) => (
-                <tr key={tx.id} style={{ borderBottom: '1px solid #151515', color: '#f2f2f2' }}>
-                  <td style={{ padding: '10px', color: '#888' }}>
-                    {tx.timestamp?.seconds 
-                      ? new Date(tx.timestamp.seconds * 1000).toLocaleString()
-                      : new Date().toLocaleString()}
-                  </td>
-                  <td style={{ padding: '10px', fontFamily: 'monospace', color: '#00ffcc' }}>{tx.sku_id}</td>
-                  <td style={{ padding: '10px' }}>{tx.product_name}</td>
-                  <td style={{ padding: '10px', textAlign: 'center' }}>{tx.weight_category}</td>
-                  <td style={{ padding: '10px', textAlign: 'center' }}>
-                    <span style={{
-                      color: tx.movement_type === 'Inbound' ? '#00ffcc' : tx.movement_type === 'Outbound' ? '#ffff33' : '#ff3333',
-                      fontSize: '0.75rem',
-                      textTransform: 'uppercase'
-                    }}>
-                      {tx.movement_type}
-                    </span>
-                  </td>
-                  <td style={{ 
-                    padding: '10px', 
-                    textAlign: 'right', 
-                    fontWeight: 'bold', 
-                    fontFamily: 'monospace',
-                    color: tx.quantity > 0 ? '#00ffcc' : '#ff3333'
-                  }}>
-                    {tx.quantity > 0 ? `+${tx.quantity}` : tx.quantity}
-                  </td>
-                  <td style={{ padding: '10px', paddingLeft: '20px', color: '#aaa' }}>{tx.notes || tx.reference_id || '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+                    return (
+                      <TableRow key={tx.id} className="hover:bg-muted/50 transition-colors">
+                        <TableCell className="text-muted-foreground text-xs">
+                          {tx.timestamp?.seconds 
+                            ? new Date(tx.timestamp.seconds * 1000).toLocaleString()
+                            : new Date().toLocaleString()}
+                        </TableCell>
+                        <TableCell className="font-mono font-semibold text-primary">{tx.sku_id}</TableCell>
+                        <TableCell className="font-medium">{tx.product_name}</TableCell>
+                        <TableCell className="text-center">{tx.weight_category}</TableCell>
+                        <TableCell className="text-center">
+                          <Badge variant={badgeVariant} className="font-semibold text-[10px] tracking-wider uppercase">
+                            {tx.movement_type}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className={`text-right font-mono font-bold ${tx.quantity > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>
+                          {tx.quantity > 0 ? `+${tx.quantity}` : tx.quantity}
+                        </TableCell>
+                        <TableCell className="pl-6 text-muted-foreground text-xs">{tx.notes || tx.reference_id || '-'}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

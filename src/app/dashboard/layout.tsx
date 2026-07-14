@@ -4,7 +4,9 @@ import React, { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import '@/index.css';
+import { ModeToggle } from '@/components/mode-toggle';
+import { LayoutDashboard, FileText, Database, Users, LogOut, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
@@ -19,82 +21,49 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (loading || !user) {
     return (
-      <div style={{
-        display: 'flex',
-        height: '100vh',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#0d0d0d',
-        color: '#00ffcc',
-        fontFamily: 'monospace',
-        fontSize: '1.2rem'
-      }}>
-        [LOADING_SYSTEM_MODULES...]
+      <div className="flex h-screen w-screen items-center justify-center bg-background text-foreground">
+        <div className="flex flex-col items-center gap-2">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <span className="text-sm font-medium text-muted-foreground">Loading system modules...</span>
+        </div>
       </div>
     );
   }
 
   const navItems = [
-    { label: '/dashboard', path: '/dashboard' },
-    { label: '/invoices', path: '/dashboard/invoices' },
-    { label: '/stock_tracker', path: '/dashboard/stock' },
-    { label: '/dealers', path: '/dashboard/dealers' },
+    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { label: 'Invoices', path: '/dashboard/invoices', icon: FileText },
+    { label: 'Stock Tracker', path: '/dashboard/stock', icon: Database },
+    { label: 'Dealers', path: '/dashboard/dealers', icon: Users },
   ];
 
   return (
-    <div style={{
-      display: 'flex',
-      minHeight: '100vh',
-      backgroundColor: '#0d0d0d',
-      color: '#f2f2f2',
-      fontFamily: 'JetBrains Mono, Fira Code, monospace'
-    }}>
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* Sidebar navigation */}
-      <aside style={{
-        width: '260px',
-        borderRight: '1px solid #333',
-        backgroundColor: '#000',
-        padding: '20px',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between'
-      }}>
+      <aside className="w-64 border-r border-border bg-card flex flex-col justify-between p-6">
         <div>
-          <div style={{
-            fontSize: '1.1rem',
-            fontWeight: 'bold',
-            color: '#00ffcc',
-            marginBottom: '40px',
-            textTransform: 'uppercase',
-            letterSpacing: '1px'
-          }}>
-            Ceylon Rasa ERP
+          <div className="flex items-center justify-between mb-8">
+            <span className="text-lg font-bold tracking-tight bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+              Ceylon Rasa ERP
+            </span>
+            <ModeToggle />
           </div>
           
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
+              const Icon = item.icon;
               const isActive = pathname === item.path || (item.path !== '/dashboard' && pathname.startsWith(item.path));
               return (
                 <Link 
                   key={item.path} 
                   href={item.path}
-                  style={{
-                    color: isActive ? '#00ffcc' : '#aaa',
-                    textDecoration: 'none',
-                    padding: '8px 12px',
-                    borderRadius: '2px',
-                    background: isActive ? '#1a1a1a' : 'transparent',
-                    borderLeft: isActive ? '3px solid #00ffcc' : '3px solid transparent',
-                    display: 'block',
-                    transition: 'all 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isActive) e.currentTarget.style.color = '#00ffcc';
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) e.currentTarget.style.color = '#aaa';
-                  }}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
+                    isActive 
+                      ? 'bg-primary text-primary-foreground' 
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  }`}
                 >
+                  <Icon className="h-4 w-4" />
                   {item.label}
                 </Link>
               );
@@ -103,41 +72,30 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
 
         {/* User profile & logout */}
-        <div style={{
-          borderTop: '1px dashed #333',
-          paddingTop: '20px',
-          fontSize: '0.85rem'
-        }}>
-          <div style={{ color: '#888', marginBottom: '10px' }}>
-            AGENT: <span style={{ color: '#fff' }}>{user.email}</span>
+        <div className="border-t border-border pt-4 flex flex-col gap-3">
+          <div className="px-3">
+            <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Agent</p>
+            <p className="text-sm font-medium text-foreground truncate mt-0.5" title={user.email || ''}>
+              {user.email}
+            </p>
           </div>
-          <button 
+          <Button 
+            variant="destructive"
+            size="sm"
             onClick={logout}
-            style={{
-              background: 'transparent',
-              border: '1px solid #ff3333',
-              color: '#ff3333',
-              padding: '6px 12px',
-              fontFamily: 'monospace',
-              fontSize: '0.8rem',
-              cursor: 'pointer',
-              width: '100%',
-              textTransform: 'uppercase',
-              borderRadius: '2px'
-            }}
+            className="w-full flex items-center justify-center gap-2 cursor-pointer"
           >
-            [Terminate Session]
-          </button>
+            <LogOut className="h-4 w-4" />
+            Terminate Session
+          </Button>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <main style={{
-        flex: 1,
-        padding: '40px',
-        overflowY: 'auto'
-      }}>
-        {children}
+      <main className="flex-1 p-8 overflow-y-auto max-h-screen">
+        <div className="max-w-6xl mx-auto">
+          {children}
+        </div>
       </main>
     </div>
   );

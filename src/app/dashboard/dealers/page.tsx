@@ -3,6 +3,12 @@
 import React, { useEffect, useState } from 'react';
 import { getDealers, createDealer, DealerData } from '@/services/dealerService';
 import { useAuth } from '@/context/AuthContext';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Loader2, Plus, X, Search, Store } from 'lucide-react';
 
 export default function DealersPage() {
   const { user } = useAuth();
@@ -83,181 +89,180 @@ export default function DealersPage() {
   );
 
   return (
-    <div>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderBottom: '1px dashed #333',
-        paddingBottom: '15px',
-        marginBottom: '30px'
-      }}>
-        <h1 style={{ margin: 0, textTransform: 'uppercase', color: '#00ffcc', fontSize: '1.5rem', letterSpacing: '0.05em' }}>
-          DEALER_DIRECTORY // STORES
-        </h1>
-        <button 
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Dealer Directory</h1>
+          <p className="text-muted-foreground text-sm">Register and manage partner stores</p>
+        </div>
+        <Button 
           onClick={() => setShowForm(!showForm)}
-          style={{
-            background: 'var(--focus-bg)',
-            color: '#00ffcc',
-            border: '1px solid #00ffcc',
-            padding: '8px 16px',
-            fontFamily: 'monospace',
-            cursor: 'pointer',
-            textTransform: 'uppercase',
-            fontSize: '0.85rem'
-          }}
+          variant={showForm ? 'secondary' : 'default'}
+          className="cursor-pointer"
         >
-          {showForm ? '[Close Panel]' : '[+ Register Store]'}
-        </button>
+          {showForm ? (
+            <>
+              <X className="mr-2 h-4 w-4" />
+              Close Panel
+            </>
+          ) : (
+            <>
+              <Plus className="mr-2 h-4 w-4" />
+              Register Store
+            </>
+          )}
+        </Button>
       </div>
 
       {/* Register Store Form Drawer */}
       {showForm && (
-        <div style={{
-          border: '1px solid #00ffcc',
-          background: '#000',
-          padding: '25px',
-          borderRadius: '4px',
-          marginBottom: '30px',
-          boxShadow: '0 4px 20px rgba(0, 255, 204, 0.15)'
-        }}>
-          <h2 style={{ fontSize: '1.1rem', color: '#00ffcc', textTransform: 'uppercase', marginTop: 0, marginBottom: '20px', letterSpacing: '0.05em' }}>
-            ADD_NEW_DEALER_STORE
-          </h2>
-          
-          {formError && (
-            <div style={{ color: 'var(--error-color)', marginBottom: '15px', fontSize: '0.85rem' }}>
-              ERR: {formError}
-            </div>
-          )}
+        <Card className="border border-primary/20 shadow-md bg-muted/10">
+          <CardHeader>
+            <CardTitle className="text-lg font-bold">Add New Dealer Store</CardTitle>
+            <CardDescription>Enter the partner store and owner registration details</CardDescription>
+          </CardHeader>
+          <form onSubmit={handleAddDealer}>
+            <CardContent className="space-y-4">
+              {formError && (
+                <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium">
+                  ERR: {formError}
+                </div>
+              )}
 
-          <form onSubmit={handleAddDealer} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-            <div className="input-group">
-              <label>Store / Customer Name</label>
-              <input 
-                type="text" 
-                className="input-control" 
-                value={storeName} 
-                onChange={(e) => setStoreName(e.target.value)} 
-                placeholder="e.g. NISRIN STORES"
-                autoComplete="off"
-                required
-              />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="storeName">Store / Customer Name</Label>
+                  <Input 
+                    id="storeName"
+                    type="text" 
+                    value={storeName} 
+                    onChange={(e) => setStoreName(e.target.value)} 
+                    placeholder="e.g. NISRIN STORES"
+                    className="bg-card"
+                    autoComplete="off"
+                    required
+                  />
+                </div>
 
-            <div className="input-group">
-              <label>Owner Name</label>
-              <input 
-                type="text" 
-                className="input-control" 
-                value={ownerName} 
-                onChange={(e) => setOwnerName(e.target.value)} 
-                placeholder="e.g. M. Nisrin"
-                autoComplete="off"
-                required
-              />
-            </div>
+                <div className="space-y-2">
+                  <Label htmlFor="ownerName">Owner Name</Label>
+                  <Input 
+                    id="ownerName"
+                    type="text" 
+                    value={ownerName} 
+                    onChange={(e) => setOwnerName(e.target.value)} 
+                    placeholder="e.g. M. Nisrin"
+                    className="bg-card"
+                    autoComplete="off"
+                    required
+                  />
+                </div>
 
-            <div className="input-group">
-              <label>Contact Number</label>
-              <input 
-                type="text" 
-                className="input-control" 
-                value={contactNumber} 
-                onChange={(e) => setContactNumber(e.target.value)} 
-                placeholder="e.g. +94 77 123 4567"
-                autoComplete="off"
-                required
-              />
-            </div>
+                <div className="space-y-2">
+                  <Label htmlFor="contactNumber">Contact Number</Label>
+                  <Input 
+                    id="contactNumber"
+                    type="text" 
+                    value={contactNumber} 
+                    onChange={(e) => setContactNumber(e.target.value)} 
+                    placeholder="e.g. +94 77 123 4567"
+                    className="bg-card"
+                    autoComplete="off"
+                    required
+                  />
+                </div>
 
-            <div className="input-group">
-              <label>Full Address</label>
-              <input 
-                type="text" 
-                className="input-control" 
-                value={address} 
-                onChange={(e) => setAddress(e.target.value)} 
-                placeholder="e.g. No. 45, Galle Road, Colombo 03"
-                autoComplete="off"
-                required
-              />
-            </div>
-
-            <div style={{ gridColumn: 'span 2', display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
-              <button 
-                type="submit" 
-                disabled={submitting}
-                style={{
-                  background: '#00ffcc',
-                  color: '#0d0d0d',
-                  border: 'none',
-                  padding: '10px 24px',
-                  fontFamily: 'monospace',
-                  fontWeight: 'bold',
-                  cursor: submitting ? 'wait' : 'pointer',
-                  textTransform: 'uppercase',
-                  borderRadius: '2px'
-                }}
-              >
-                {submitting ? 'RECORDING...' : 'COMMIT_RECORD'}
-              </button>
-            </div>
+                <div className="space-y-2">
+                  <Label htmlFor="address">Full Address</Label>
+                  <Input 
+                    id="address"
+                    type="text" 
+                    value={address} 
+                    onChange={(e) => setAddress(e.target.value)} 
+                    placeholder="e.g. No. 45, Galle Road, Colombo 03"
+                    className="bg-card"
+                    autoComplete="off"
+                    required
+                  />
+                </div>
+              </div>
+            </CardContent>
+            
+            <CardFooter className="flex justify-end border-t border-border pt-4 bg-muted/20">
+              <Button type="submit" disabled={submitting} className="cursor-pointer">
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Committing...
+                  </>
+                ) : (
+                  'Commit Record'
+                )}
+              </Button>
+            </CardFooter>
           </form>
-        </div>
+        </Card>
       )}
 
       {/* Filter / Search Bar */}
-      <div style={{ marginBottom: '30px' }}>
-        <input 
+      <div className="relative">
+        <Search className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+        <Input 
           type="text" 
-          className="input-control" 
           value={search} 
           onChange={(e) => setSearch(e.target.value)} 
-          placeholder="SEARCH STORE, OWNER, ADDRESS OR AGENT..." 
-          style={{ width: '100%' }}
+          placeholder="Search by store name, owner, address or agent..." 
+          className="pl-9"
         />
       </div>
 
       {/* Directory Table */}
-      <div style={{
-        border: '1px solid #333',
-        background: '#000',
-        padding: '20px',
-        borderRadius: '4px'
-      }}>
-        {loading ? (
-          <div style={{ fontFamily: 'monospace', color: '#888' }}>[SCANNING_DIRECTORY...]</div>
-        ) : filteredDealers.length === 0 ? (
-          <div style={{ color: '#666', fontStyle: 'italic', padding: '10px 0' }}>
-            No matching dealer records found.
-          </div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #333', color: '#888', textTransform: 'uppercase' }}>
-                <th style={{ textAlign: 'left', padding: '12px' }}>STORE NAME</th>
-                <th style={{ textAlign: 'left', padding: '12px' }}>OWNER</th>
-                <th style={{ textAlign: 'left', padding: '12px' }}>CONTACT</th>
-                <th style={{ textAlign: 'left', padding: '12px' }}>ADDRESS</th>
-                <th style={{ textAlign: 'left', padding: '12px' }}>AGENT</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredDealers.map((dealer) => (
-                <tr key={dealer.id} style={{ borderBottom: '1px solid #151515', color: '#f2f2f2' }}>
-                  <td style={{ padding: '12px', color: '#00ffcc', fontWeight: 'bold' }}>{dealer.name}</td>
-                  <td style={{ padding: '12px' }}>{dealer.owner_name}</td>
-                  <td style={{ padding: '12px', fontFamily: 'monospace' }}>{dealer.contact_number}</td>
-                  <td style={{ padding: '12px', color: '#aaa' }}>{dealer.address}</td>
-                  <td style={{ padding: '12px', color: '#ffff33' }}>{dealer.assigned_agent_name}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <Card className="border border-border shadow-sm">
+        <CardHeader className="border-b border-border pb-4">
+          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+            <Store className="h-4 w-4" />
+            Active Partner Registry
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="flex h-32 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span className="ml-2 text-sm text-muted-foreground">Scanning directory...</span>
+            </div>
+          ) : filteredDealers.length === 0 ? (
+            <div className="text-sm text-muted-foreground italic p-6 text-center">
+              No matching dealer records found.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Store Name</TableHead>
+                    <TableHead>Owner</TableHead>
+                    <TableHead>Contact</TableHead>
+                    <TableHead>Address</TableHead>
+                    <TableHead>Assigned Agent</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredDealers.map((dealer) => (
+                    <TableRow key={dealer.id} className="hover:bg-muted/50 transition-colors">
+                      <TableCell className="font-bold text-foreground">{dealer.name}</TableCell>
+                      <TableCell className="font-medium">{dealer.owner_name}</TableCell>
+                      <TableCell className="font-mono text-xs">{dealer.contact_number}</TableCell>
+                      <TableCell className="text-muted-foreground">{dealer.address}</TableCell>
+                      <TableCell className="text-amber-600 dark:text-amber-400 font-semibold">{dealer.assigned_agent_name}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

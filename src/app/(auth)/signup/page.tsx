@@ -5,7 +5,12 @@ import { useRouter } from 'next/navigation';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
-import '@/index.css';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Loader2 } from 'lucide-react';
 
 export default function SignupPage() {
   const [email, setEmail] = useState('');
@@ -65,96 +70,105 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="terminal-container" style={{ maxWidth: '450px', marginTop: '100px' }}>
-      <div className="terminal-header">
-        <h1>AUTH // SIGN_UP</h1>
-      </div>
-      
-      {error && <div style={{ color: 'var(--error-color)', marginBottom: '15px', fontSize: '0.9rem' }}>ERR: {error}</div>}
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
+      <Card className="w-full max-w-md shadow-lg border border-border">
+        <CardHeader className="space-y-1">
+          <CardTitle className="text-2xl font-bold tracking-tight text-center">
+            Ceylon Rasa ERP
+          </CardTitle>
+          <CardDescription className="text-center">
+            Create an agent or admin account
+          </CardDescription>
+        </CardHeader>
+        
+        <form onSubmit={handleSignup}>
+          <CardContent className="space-y-4">
+            {error && (
+              <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium">
+                ERR: {error}
+              </div>
+            )}
+            
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                ref={emailRef}
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => handleKeyDown(e, 'password')}
+                placeholder="new_agent@ceylonrasa.com"
+                autoComplete="email"
+                required
+              />
+            </div>
 
-      <form onSubmit={handleSignup}>
-        <div className="input-group">
-          <label htmlFor="email">Email</label>
-          <input
-            ref={emailRef}
-            id="email"
-            type="email"
-            className="input-control"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => handleKeyDown(e, 'role')}
-            placeholder="new_agent@ceylonrasa.com"
-            autoComplete="email"
-            required
-          />
-        </div>
+            <div className="space-y-2">
+              <Label htmlFor="role">Role</Label>
+              <Select 
+                value={role} 
+                onValueChange={(val) => setRole(val as 'agent' | 'admin')}
+              >
+                <SelectTrigger id="role" className="w-full">
+                  <SelectValue placeholder="Select a role" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="agent">AGENT (Field Sales)</SelectItem>
+                  <SelectItem value="admin">ADMIN (Operations)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-        <div className="input-group">
-          <label htmlFor="role">Role</label>
-          <select
-            id="role"
-            className="input-control"
-            value={role}
-            onChange={(e) => setRole(e.target.value as 'agent' | 'admin')}
-            onKeyDown={(e) => handleKeyDown(e, 'password')}
-            style={{ appearance: 'none' }}
-          >
-            <option value="agent">AGENT (Field Sales)</option>
-            <option value="admin">ADMIN (Operations)</option>
-          </select>
-        </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => handleKeyDown(e, 'confirmPassword')}
+                placeholder="••••••••"
+                autoComplete="new-password"
+                required
+              />
+            </div>
 
-        <div className="input-group">
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            className="input-control"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => handleKeyDown(e, 'confirmPassword')}
-            placeholder="********"
-            autoComplete="new-password"
-            required
-          />
-        </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirmPassword">Confirm Password</Label>
+              <Input
+                id="confirmPassword"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                onKeyDown={(e) => handleKeyDown(e, null)}
+                placeholder="••••••••"
+                autoComplete="new-password"
+                required
+              />
+            </div>
+          </CardContent>
 
-        <div className="input-group">
-          <label htmlFor="confirmPassword">Confirm Password</label>
-          <input
-            id="confirmPassword"
-            type="password"
-            className="input-control"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            onKeyDown={(e) => handleKeyDown(e, null)}
-            placeholder="********"
-            autoComplete="new-password"
-            required
-          />
-        </div>
-
-        <div style={{ marginTop: '25px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: '0.85rem', color: '#666' }}>
-            Have an account? <a href="/login" style={{ color: 'var(--accent-color)', textDecoration: 'none' }}>/login</a>
-          </span>
-          <button 
-            type="submit" 
-            disabled={loading}
-            style={{
-              background: 'var(--focus-bg)',
-              color: 'var(--accent-color)',
-              border: '1px solid var(--accent-color)',
-              padding: '8px 16px',
-              fontFamily: 'monospace',
-              cursor: loading ? 'wait' : 'pointer',
-              textTransform: 'uppercase'
-            }}
-          >
-            {loading ? 'Processing...' : 'Register [Enter]'}
-          </button>
-        </div>
-      </form>
+          <CardFooter className="flex w-full items-center justify-between">
+            <span className="text-sm text-muted-foreground">
+              Have an account?{' '}
+              <a href="/login" className="font-semibold text-primary underline-offset-4 hover:underline">
+                Login
+              </a>
+            </span>
+            <Button type="submit" disabled={loading} className="cursor-pointer">
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                'Register'
+              )}
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
     </div>
   );
 }

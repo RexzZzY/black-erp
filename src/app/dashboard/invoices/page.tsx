@@ -3,6 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import { getInvoices, updateInvoicePaidStatus, InvoiceData } from '@/services/invoiceService';
 import Link from 'next/link';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Loader2, Plus, Search, ChevronDown, ChevronUp } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceData[]>([]);
@@ -34,7 +42,6 @@ export default function InvoicesPage() {
       setInvoices(prev => prev.map(inv => inv.id === id ? { ...inv, paid_status: nextStatus } : inv));
     } catch (err) {
       console.error('Error updating paid status:', err);
-      alert('Failed to update invoice status.');
     }
   };
 
@@ -49,197 +56,170 @@ export default function InvoicesPage() {
   });
 
   return (
-    <div>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderBottom: '1px dashed #333',
-        paddingBottom: '15px',
-        marginBottom: '30px'
-      }}>
-        <h1 style={{ margin: 0, textTransform: 'uppercase', color: '#00ffcc', fontSize: '1.5rem', letterSpacing: '0.05em' }}>
-          SALES_LEDGER // INVOICES
-        </h1>
-        <Link href="/dashboard/invoices/new" style={{
-          background: '#00ffcc',
-          color: '#0d0d0d',
-          border: 'none',
-          padding: '8px 16px',
-          fontFamily: 'monospace',
-          fontWeight: 'bold',
-          cursor: 'pointer',
-          textTransform: 'uppercase',
-          fontSize: '0.85rem',
-          textDecoration: 'none'
-        }}>
-          [+ New Invoice]
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Sales Ledger</h1>
+          <p className="text-muted-foreground text-sm">Manage and track store invoices</p>
+        </div>
+        <Link 
+          href="/dashboard/invoices/new" 
+          className={cn(buttonVariants({ variant: "default" }), "cursor-pointer")}
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          New Invoice
         </Link>
       </div>
 
       {/* Filter and Search controls */}
-      <div style={{
-        display: 'flex',
-        gap: '20px',
-        marginBottom: '30px',
-        alignItems: 'center'
-      }}>
-        <input 
-          type="text" 
-          className="input-control" 
-          value={search} 
-          onChange={(e) => setSearch(e.target.value)} 
-          placeholder="SEARCH BY INVOICE NO, STORE OR AGENT..." 
-          style={{ flex: 1 }}
-        />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+          <Input 
+            type="text" 
+            value={search} 
+            onChange={(e) => setSearch(e.target.value)} 
+            placeholder="Search by invoice no, store or agent..." 
+            className="pl-9"
+          />
+        </div>
 
-        <select
+        <Select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as any)}
-          style={{
-            background: 'transparent',
-            color: 'var(--text-color)',
-            border: '1px solid var(--border-color)',
-            padding: '10px 14px',
-            fontSize: '0.95rem',
-            outline: 'none',
-            borderRadius: '2px',
-            height: '42px',
-            cursor: 'pointer'
-          }}
+          onValueChange={(val) => setStatusFilter(val as any)}
         >
-          <option value="ALL" style={{ background: '#000' }}>STATUS: ALL</option>
-          <option value="PAID" style={{ background: '#000' }}>STATUS: PAID</option>
-          <option value="UNPAID" style={{ background: '#000' }}>STATUS: UNPAID</option>
-        </select>
+          <SelectTrigger className="w-full sm:w-[180px]">
+            <SelectValue placeholder="Status: All" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">Status: All</SelectItem>
+            <SelectItem value="PAID">Status: Paid</SelectItem>
+            <SelectItem value="UNPAID">Status: Unpaid</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Invoices List Table */}
-      <div style={{
-        border: '1px solid #333',
-        background: '#000',
-        padding: '20px',
-        borderRadius: '4px'
-      }}>
-        {loading ? (
-          <div style={{ fontFamily: 'monospace', color: '#888' }}>[LOADING_SALES_LOGS...]</div>
-        ) : filteredInvoices.length === 0 ? (
-          <div style={{ color: '#666', fontStyle: 'italic', padding: '10px 0' }}>
-            No invoice records found.
-          </div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #333', color: '#888', textTransform: 'uppercase' }}>
-                <th style={{ textAlign: 'left', padding: '12px' }}>INV_NO</th>
-                <th style={{ textAlign: 'left', padding: '12px' }}>STORE / PARTNER</th>
-                <th style={{ textAlign: 'left', padding: '12px' }}>AGENT</th>
-                <th style={{ textAlign: 'left', padding: '12px' }}>DATE</th>
-                <th style={{ textAlign: 'right', padding: '12px' }}>COMMISSION</th>
-                <th style={{ textAlign: 'right', padding: '12px' }}>TOTAL BILL</th>
-                <th style={{ textAlign: 'center', padding: '12px' }}>STATUS</th>
-                <th style={{ width: '120px' }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredInvoices.map((inv) => {
-                const isExpanded = expandedInvoiceId === inv.id;
-                return (
-                  <React.Fragment key={inv.id}>
-                    <tr style={{ borderBottom: '1px solid #151515', color: '#f2f2f2' }}>
-                      <td style={{ padding: '12px', color: '#00ffcc', fontWeight: 'bold' }}>{inv.invoice_no}</td>
-                      <td style={{ padding: '12px' }}>{inv.store_name}</td>
-                      <td style={{ padding: '12px', color: '#888' }}>{inv.agent_name}</td>
-                      <td style={{ padding: '12px' }}>
-                        {inv.timestamp?.seconds 
-                          ? new Date(inv.timestamp.seconds * 1000).toLocaleDateString()
-                          : new Date().toLocaleDateString()}
-                      </td>
-                      <td style={{ padding: '12px', textAlign: 'right', color: '#ffff33', fontFamily: 'monospace' }}>
-                        Rs. {inv.commission_total.toFixed(2)}
-                      </td>
-                      <td style={{ padding: '12px', textAlign: 'right', fontWeight: 'bold', fontFamily: 'monospace' }}>
-                        Rs. {inv.total_amount.toFixed(2)}
-                      </td>
-                      <td style={{ padding: '12px', textAlign: 'center' }}>
-                        <button
-                          onClick={() => handleTogglePaidStatus(inv.id!, inv.paid_status)}
-                          style={{
-                            background: 'transparent',
-                            color: inv.paid_status === 'PAID' ? '#00ffcc' : '#ff3333',
-                            border: `1px solid ${inv.paid_status === 'PAID' ? '#00ffcc' : '#ff3333'}`,
-                            fontSize: '0.75rem',
-                            padding: '3px 8px',
-                            borderRadius: '2px',
-                            cursor: 'pointer',
-                            textTransform: 'uppercase',
-                            fontFamily: 'monospace'
-                          }}
-                          title="Click to toggle status"
-                        >
-                          {inv.paid_status}
-                        </button>
-                      </td>
-                      <td style={{ padding: '12px', textAlign: 'right' }}>
-                        <button
-                          onClick={() => setExpandedInvoiceId(isExpanded ? null : inv.id!)}
-                          style={{
-                            background: '#222',
-                            color: '#ccc',
-                            border: '1px solid #444',
-                            padding: '3px 8px',
-                            borderRadius: '2px',
-                            cursor: 'pointer',
-                            fontSize: '0.75rem',
-                            fontFamily: 'monospace'
-                          }}
-                        >
-                          {isExpanded ? '[Hide]' : '[Details]'}
-                        </button>
-                      </td>
-                    </tr>
-                    
-                    {/* Expanded details row */}
-                    {isExpanded && (
-                      <tr>
-                        <td colSpan={8} style={{ padding: '15px 30px', background: '#090909', borderBottom: '1px solid #222' }}>
-                          <div style={{ color: '#00ffcc', fontSize: '0.8rem', textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.05em' }}>
-                            Line Items Breakdown:
-                          </div>
-                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-                            <thead>
-                              <tr style={{ borderBottom: '1px dashed #222', color: '#666', textTransform: 'uppercase' }}>
-                                <th style={{ textAlign: 'left', padding: '6px 0' }}>SKU_ID</th>
-                                <th style={{ textAlign: 'left', padding: '6px 0' }}>PRODUCT</th>
-                                <th style={{ textAlign: 'center', padding: '6px 0' }}>WEIGHT</th>
-                                <th style={{ textAlign: 'center', padding: '6px 0' }}>QTY</th>
-                                <th style={{ textAlign: 'right', padding: '6px 0' }}>UNIT_PRICE</th>
-                                <th style={{ textAlign: 'right', padding: '6px 0' }}>LINE_TOTAL</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {inv.line_items.map((item, idx) => (
-                                <tr key={idx} style={{ color: '#eee' }}>
-                                  <td style={{ padding: '6px 0', fontFamily: 'monospace' }}>{item.sku_id}</td>
-                                  <td style={{ padding: '6px 0' }}>{item.product_name}</td>
-                                  <td style={{ padding: '6px 0', textAlign: 'center' }}>{item.weight_category}</td>
-                                  <td style={{ padding: '6px 0', textAlign: 'center', fontFamily: 'monospace' }}>{item.qty}</td>
-                                  <td style={{ padding: '6px 0', textAlign: 'right', fontFamily: 'monospace' }}>Rs. {item.unit_price.toFixed(2)}</td>
-                                  <td style={{ padding: '6px 0', textAlign: 'right', fontFamily: 'monospace', fontWeight: 'bold' }}>Rs. {(item.qty * item.unit_price).toFixed(2)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <Card className="border border-border shadow-sm">
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="flex h-32 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span className="ml-2 text-sm text-muted-foreground">Loading sales logs...</span>
+            </div>
+          ) : filteredInvoices.length === 0 ? (
+            <div className="text-sm text-muted-foreground italic p-6 text-center">
+              No invoice records found.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Inv No</TableHead>
+                    <TableHead>Store / Partner</TableHead>
+                    <TableHead>Agent</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Commission</TableHead>
+                    <TableHead className="text-right">Total Bill</TableHead>
+                    <TableHead className="text-center">Status</TableHead>
+                    <TableHead className="w-[100px]"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredInvoices.map((inv) => {
+                    const isExpanded = expandedInvoiceId === inv.id;
+                    return (
+                      <React.Fragment key={inv.id}>
+                        <TableRow className="hover:bg-muted/50 transition-colors">
+                          <TableCell className="font-mono font-semibold text-primary">{inv.invoice_no}</TableCell>
+                          <TableCell className="font-medium">{inv.store_name}</TableCell>
+                          <TableCell className="text-muted-foreground">{inv.agent_name}</TableCell>
+                          <TableCell>
+                            {inv.timestamp?.seconds 
+                              ? new Date(inv.timestamp.seconds * 1000).toLocaleDateString()
+                              : new Date().toLocaleDateString()}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-amber-600 dark:text-amber-400">
+                            Rs. {inv.commission_total.toFixed(2)}
+                          </TableCell>
+                          <TableCell className="text-right font-mono font-semibold">
+                            Rs. {inv.total_amount.toFixed(2)}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge 
+                              variant={inv.paid_status === 'PAID' ? 'default' : 'destructive'}
+                              onClick={() => handleTogglePaidStatus(inv.id!, inv.paid_status)}
+                              className="font-semibold uppercase text-[10px] tracking-wider cursor-pointer hover:opacity-80 transition-opacity"
+                              title="Click to toggle status"
+                            >
+                              {inv.paid_status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setExpandedInvoiceId(isExpanded ? null : inv.id!)}
+                              className="cursor-pointer"
+                            >
+                              {isExpanded ? (
+                                <ChevronUp className="h-4 w-4" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                        
+                        {/* Expanded details row */}
+                        {isExpanded && (
+                          <TableRow className="bg-muted/20">
+                            <TableCell colSpan={8} className="p-6">
+                              <div className="space-y-4">
+                                <h4 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                                  Line Items Breakdown
+                                </h4>
+                                <div className="border border-border rounded-md bg-card overflow-hidden">
+                                  <Table>
+                                    <TableHeader className="bg-muted/50">
+                                      <TableRow>
+                                        <TableHead className="font-mono text-xs">SKU ID</TableHead>
+                                        <TableHead className="text-xs">Product</TableHead>
+                                        <TableHead className="text-center text-xs">Weight</TableHead>
+                                        <TableHead className="text-center text-xs">Qty</TableHead>
+                                        <TableHead className="text-right text-xs">Unit Price</TableHead>
+                                        <TableHead className="text-right text-xs">Line Total</TableHead>
+                                      </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                      {inv.line_items.map((item, idx) => (
+                                        <TableRow key={idx} className="hover:bg-transparent">
+                                          <TableCell className="font-mono text-xs text-muted-foreground">{item.sku_id}</TableCell>
+                                          <TableCell className="text-xs font-medium">{item.product_name}</TableCell>
+                                          <TableCell className="text-center text-xs">{item.weight_category}</TableCell>
+                                          <TableCell className="text-center font-mono text-xs">{item.qty}</TableCell>
+                                          <TableCell className="text-right font-mono text-xs">Rs. {item.unit_price.toFixed(2)}</TableCell>
+                                          <TableCell className="text-right font-mono text-xs font-semibold">Rs. {(item.qty * item.unit_price).toFixed(2)}</TableCell>
+                                        </TableRow>
+                                      ))}
+                                    </TableBody>
+                                  </Table>
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
