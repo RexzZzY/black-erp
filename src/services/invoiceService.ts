@@ -14,9 +14,9 @@ export interface InvoiceData {
   id?: string;
   project_id: string; // scoped to project
   invoice_no: string;
-  store_id: string;
-  store_name: string;
-  agent_uid: string;
+  customer_id: string;
+  customer_name: string;
+  agent_id: string;
   agent_name: string;
   total_amount: number;
   paid_status: 'PAID' | 'UNPAID';
@@ -29,7 +29,7 @@ const COLLECTION_NAME = 'invoices';
 
 /**
  * Fetches all invoices for a specific project.
- * Sorts them in memory by timestamp descending to avoid composite index requirements in Firestore.
+ * Sorts them in memory by timestamp descending.
  */
 export const getInvoices = async (projectId: string): Promise<InvoiceData[]> => {
   const q = query(
@@ -83,8 +83,8 @@ export const submitInvoice = async (invoiceData: Omit<InvoiceData, 'id' | 'times
   invoiceData.line_items.forEach((item) => {
     addStockTransactionToBatch(batch, {
       project_id: invoiceData.project_id,
-      store_id: invoiceData.store_id,
-      store_name: invoiceData.store_name,
+      agent_id: invoiceData.agent_id,
+      agent_name: invoiceData.agent_name,
       sku_id: item.sku_id,
       product_name: item.product_name,
       weight_category: item.weight_category,
@@ -92,7 +92,7 @@ export const submitInvoice = async (invoiceData: Omit<InvoiceData, 'id' | 'times
       quantity: -Math.abs(item.qty), // Ensure outbound quantity is negative
       unit_price: item.unit_price, // Track sale price for average price calculation
       reference_id: invoiceRef.id, // Back-reference to the parent invoice
-      recorded_by: invoiceData.agent_uid
+      recorded_by: invoiceData.agent_name
     });
   });
 

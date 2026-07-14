@@ -40,6 +40,14 @@ service cloud.firestore {
       allow read, write: if isAuth();
     }
 
+    match /customers/{customerId} {
+      allow read, write: if isAuth();
+    }
+
+    match /sales_agents/{agentId} {
+      allow read, write: if isAuth();
+    }
+
     match /invoices/{invoiceId} {
       allow read, write: if isAuth();
     }

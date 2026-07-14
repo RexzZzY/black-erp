@@ -4,14 +4,15 @@ import React, { useEffect, useState } from 'react';
 import { 
   getStockMatrix, 
   recordInventoryTransaction, 
+  transferStock,
   StockLevel,
   MovementType
 } from '@/services/stockService';
 import { getProducts, getSkus, ProductData, SkuData } from '@/services/productService';
-import { getStores, StoreData } from '@/services/storeService';
+import { getAgents, AgentData } from '@/services/agentService';
 import { useAuth } from '@/context/AuthContext';
 import { useProject } from '@/context/ProjectContext';
-import { collection, getDocs, query, where, limit } from 'firebase/firestore';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -20,14 +21,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Plus, X, Package, DollarSign, Database, History, Store as StoreIcon } from 'lucide-react';
+import { Loader2, Plus, X, Package, DollarSign, Database, History, UserCheck, ArrowRightLeft } from 'lucide-react';
 import Link from 'next/link';
 
 interface FlatTransaction {
   id: string;
   project_id: string;
-  store_id: string;
-  store_name: string;
+  agent_id: string;
+  agent_name: string;
   timestamp: any;
   sku_id: string;
   product_name: string;
@@ -43,8 +44,8 @@ export default function StockPage() {
   const { user } = useAuth();
   const { activeProject } = useProject();
   
-  const [stores, setStores] = useState<StoreData[]>([]);
-  const [selectedStoreId, setSelectedStoreId] = useState('');
+  const [agents, setAgents] = useState<AgentData[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
   
   const [products, setProducts] = useState<ProductData[]>([]);
   const [skus, setSkus] = useState<SkuData[]>([]);
@@ -54,40 +55,51 @@ export default function StockPage() {
   const [recentTransactions, setRecentTransactions] = useState<FlatTransaction[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Form states
+  // Form states - Stock Movement
   const [showLogForm, setShowLogForm] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState('');
   const [selectedWeight, setSelectedWeight] = useState('');
-  const [movementType, setMovementType] = useState<Exclude<MovementType, 'Outbound'>>('Inbound');
+  const [movementType, setMovementType] = useState<Exclude<MovementType, 'Outbound' | 'Transfer'>>('Inbound');
   const [quantity, setQuantity] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
-  // Fetch initial project data (stores, products, SKUs)
+  // Form states - Stock Transfer
+  const [showTransferForm, setShowTransferForm] = useState(false);
+  const [transferDestAgentId, setTransferDestAgentId] = useState('');
+  const [transferProduct, setTransferProduct] = useState('');
+  const [transferWeight, setTransferWeight] = useState('');
+  const [transferQty, setTransferQty] = useState('');
+  const [transferNotes, setTransferNotes] = useState('');
+  const [transferSubmitting, setTransferSubmitting] = useState(false);
+  const [transferError, setTransferError] = useState('');
+
+  // Fetch initial project data (agents, products, SKUs)
   useEffect(() => {
     const initPage = async () => {
       if (!activeProject || !activeProject.id) return;
       setLoading(true);
       try {
-        const [storeList, prodList, skuList] = await Promise.all([
-          getStores(activeProject.id),
+        const [agentList, prodList, skuList] = await Promise.all([
+          getAgents(activeProject.id),
           getProducts(activeProject.id),
           getSkus(activeProject.id)
         ]);
         
-        setStores(storeList);
+        setAgents(agentList);
         setProducts(prodList);
         setSkus(skuList);
         
-        if (storeList.length > 0) {
-          setSelectedStoreId(storeList[0].id!);
+        if (agentList.length > 0) {
+          setSelectedAgentId(agentList[0].id!);
         } else {
-          setSelectedStoreId('');
+          setSelectedAgentId('');
         }
         
         if (prodList.length > 0) {
           setSelectedProduct(prodList[0].name);
+          setTransferProduct(prodList[0].name);
         }
       } catch (err) {
         console.error('Error loading initial stock configurations:', err);
@@ -99,21 +111,21 @@ export default function StockPage() {
     initPage();
   }, [activeProject]);
 
-  // Load stock matrix & transactions when selected store changes
+  // Load stock matrix & transactions when selected agent changes
   const fetchStockData = async () => {
-    if (!activeProject || !activeProject.id || !selectedStoreId) return;
+    if (!activeProject || !activeProject.id || !selectedAgentId) return;
     setLoading(true);
     try {
-      const res = await getStockMatrix(activeProject.id, selectedStoreId);
+      const res = await getStockMatrix(activeProject.id, selectedAgentId);
       setMatrix(res.matrix);
       setWeightCategories(res.weightCategories);
 
-      // Fetch recent transactions for this store and project
+      // Fetch recent transactions for this agent and project
       const txRef = collection(db, 'inventory_transactions');
       const q = query(
         txRef, 
         where('project_id', '==', activeProject.id),
-        where('store_id', '==', selectedStoreId)
+        where('agent_id', '==', selectedAgentId)
       );
       const txSnap = await getDocs(q);
       const list: FlatTransaction[] = [];
@@ -128,7 +140,7 @@ export default function StockPage() {
         return timeB - timeA;
       });
       
-      setRecentTransactions(sortedList.slice(0, 10));
+      setRecentTransactions(sortedList.slice(0, 15));
     } catch (err) {
       console.error('Error fetching stock matrix & transactions:', err);
     } finally {
@@ -138,9 +150,9 @@ export default function StockPage() {
 
   useEffect(() => {
     fetchStockData();
-  }, [selectedStoreId]);
+  }, [selectedAgentId]);
 
-  // Filter weights when product changes in the form
+  // Filter weights when product changes in the movement form
   const availableWeights = skus
     .filter(s => s.product_name === selectedProduct)
     .map(s => s.weight_category);
@@ -153,12 +165,25 @@ export default function StockPage() {
     }
   }, [selectedProduct, skus]);
 
+  // Filter weights when product changes in the transfer form
+  const transferAvailableWeights = skus
+    .filter(s => s.product_name === transferProduct)
+    .map(s => s.weight_category);
+
+  useEffect(() => {
+    if (transferAvailableWeights.length > 0) {
+      setTransferWeight(transferAvailableWeights[0]);
+    } else {
+      setTransferWeight('');
+    }
+  }, [transferProduct, skus]);
+
   const handleLogTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
     
-    if (!activeProject || !activeProject.id || !selectedStoreId) {
-      setFormError('Workspace and Store selection are required.');
+    if (!activeProject || !activeProject.id || !selectedAgentId) {
+      setFormError('Workspace and Sales Agent selection are required.');
       return;
     }
 
@@ -168,9 +193,9 @@ export default function StockPage() {
       return;
     }
 
-    const activeStore = stores.find(s => s.id === selectedStoreId);
-    if (!activeStore) {
-      setFormError('Active store not found.');
+    const activeAgent = agents.find(a => a.id === selectedAgentId);
+    if (!activeAgent) {
+      setFormError('Active agent not found.');
       return;
     }
 
@@ -190,8 +215,8 @@ export default function StockPage() {
 
       await recordInventoryTransaction({
         project_id: activeProject.id,
-        store_id: selectedStoreId,
-        store_name: activeStore.name,
+        agent_id: selectedAgentId,
+        agent_name: activeAgent.name,
         sku_id: skuInfo.sku_id,
         product_name: selectedProduct,
         weight_category: selectedWeight,
@@ -210,6 +235,75 @@ export default function StockPage() {
       setFormError(err.message || 'Failed to submit transaction.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleTransferStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTransferError('');
+
+    if (!activeProject || !activeProject.id || !selectedAgentId || !transferDestAgentId) {
+      setTransferError('Source agent, destination agent, and product selection are required.');
+      return;
+    }
+
+    if (selectedAgentId === transferDestAgentId) {
+      setTransferError('Source and Destination agents must be different.');
+      return;
+    }
+
+    const qtyNum = parseInt(transferQty);
+    if (!transferQty || isNaN(qtyNum) || qtyNum <= 0) {
+      setTransferError('Quantity must be a positive integer.');
+      return;
+    }
+
+    // Verify source agent has enough stock
+    const currentSrcStock = matrix[transferProduct]?.[transferWeight]?.current_stock || 0;
+    if (qtyNum > currentSrcStock) {
+      setTransferError(`Insufficient stock. Source agent only has ${currentSrcStock} units available.`);
+      return;
+    }
+
+    const srcAgent = agents.find(a => a.id === selectedAgentId);
+    const destAgent = agents.find(a => a.id === transferDestAgentId);
+    
+    if (!srcAgent || !destAgent) {
+      setTransferError('Agent records could not be resolved.');
+      return;
+    }
+
+    const skuInfo = skus.find(s => s.product_name === transferProduct && s.weight_category === transferWeight);
+    if (!skuInfo) {
+      setTransferError('SKU ID could not be found for this combination.');
+      return;
+    }
+
+    setTransferSubmitting(true);
+    try {
+      await transferStock(
+        activeProject.id,
+        selectedAgentId,
+        srcAgent.name,
+        transferDestAgentId,
+        destAgent.name,
+        skuInfo.sku_id,
+        transferProduct,
+        transferWeight,
+        qtyNum,
+        transferNotes || `Stock Transfer from ${srcAgent.name} to ${destAgent.name}`,
+        user?.email || 'System'
+      );
+
+      setTransferQty('');
+      setTransferNotes('');
+      setShowTransferForm(false);
+      await fetchStockData();
+    } catch (err: any) {
+      console.error(err);
+      setTransferError(err.message || 'Stock transfer failed.');
+    } finally {
+      setTransferSubmitting(false);
     }
   };
 
@@ -235,64 +329,90 @@ export default function StockPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Stock Registry</h1>
-          <p className="text-muted-foreground text-sm">Warehouse inventory levels and stock movements for {activeProject.name}</p>
+          <h1 className="text-3xl font-bold tracking-tight">Stock Tracker</h1>
+          <p className="text-muted-foreground text-sm">Track agent inventory levels, stock transfers, and supply logs for {activeProject.name}</p>
         </div>
         
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          {/* Store Selector dropdown */}
-          {stores.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Agent Selector dropdown */}
+          {agents.length > 0 && (
             <div className="flex items-center gap-2 bg-card border border-border p-1.5 rounded-lg w-full sm:w-[220px]">
-              <StoreIcon className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
-              <Select value={selectedStoreId} onValueChange={(val) => val && setSelectedStoreId(val)}>
+              <UserCheck className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
+              <Select value={selectedAgentId} onValueChange={(val) => val && setSelectedAgentId(val)}>
                 <SelectTrigger className="border-0 focus:ring-0 focus:ring-offset-0 h-8 bg-transparent w-full">
-                  <SelectValue placeholder="Select Store" />
+                  <SelectValue placeholder="Select Agent" />
                 </SelectTrigger>
                 <SelectContent>
-                  {stores.map(store => (
-                    <SelectItem key={store.id} value={store.id!}>{store.name}</SelectItem>
+                  {agents.map(agent => (
+                    <SelectItem key={agent.id} value={agent.id!}>{agent.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
           )}
           
-          {stores.length > 0 && (
-            <Button 
-              onClick={() => setShowLogForm(!showLogForm)}
-              variant={showLogForm ? 'secondary' : 'default'}
-              className="cursor-pointer"
-            >
-              {showLogForm ? (
-                <>
-                  <X className="mr-2 h-4 w-4" />
-                  Close Panel
-                </>
-              ) : (
-                <>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Log Stock Movement
-                </>
-              )}
-            </Button>
+          {agents.length > 0 && (
+            <div className="flex gap-2">
+              <Button 
+                onClick={() => {
+                  setShowLogForm(!showLogForm);
+                  setShowTransferForm(false);
+                }}
+                variant={showLogForm ? 'secondary' : 'default'}
+                className="cursor-pointer"
+              >
+                {showLogForm ? (
+                  <>
+                    <X className="mr-2 h-4 w-4" />
+                    Close
+                  </>
+                ) : (
+                  <>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Adjust Stock
+                  </>
+                )}
+              </Button>
+
+              <Button 
+                onClick={() => {
+                  setShowTransferForm(!showTransferForm);
+                  setShowLogForm(false);
+                }}
+                variant={showTransferForm ? 'secondary' : 'outline'}
+                className="cursor-pointer flex items-center gap-2 border-primary/30 hover:bg-primary/5"
+              >
+                {showTransferForm ? (
+                  <>
+                    <X className="h-4 w-4" />
+                    Cancel Transfer
+                  </>
+                ) : (
+                  <>
+                    <ArrowRightLeft className="h-4 w-4" />
+                    Transfer Stock
+                  </>
+                )}
+              </Button>
+            </div>
           )}
         </div>
       </div>
 
-      {stores.length === 0 ? (
+      {agents.length === 0 ? (
         <Card className="border border-border p-8 text-center space-y-4">
           <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-            <StoreIcon className="h-6 w-6" />
+            <UserCheck className="h-6 w-6" />
           </div>
           <div className="space-y-1">
-            <CardTitle className="text-lg">No Stores Registered</CardTitle>
+            <CardTitle className="text-lg">No Sales Agents Registered</CardTitle>
             <CardDescription className="text-sm max-w-md mx-auto">
-              You must register at least one store branch or location before you can track inventory levels or log transactions.
+              You must register at least one Stock/Sales Agent in the directory before you can track inventory levels or log movements.
             </CardDescription>
           </div>
-          <Link href="/dashboard/stores" className="inline-block">
+          <Link href="/dashboard/agents" className="inline-block">
             <Button className="cursor-pointer">
-              Go to Store Directory
+              Go to Sales Agent Directory
             </Button>
           </Link>
         </Card>
@@ -303,7 +423,7 @@ export default function StockPage() {
             <Card className="shadow-sm border border-border">
               <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Total Store Units
+                  Current Agent Stock
                 </CardTitle>
                 <Package className="h-4 w-4 text-primary animate-pulse" />
               </CardHeader>
@@ -331,8 +451,8 @@ export default function StockPage() {
           {showLogForm && (
             <Card className="border border-primary/20 shadow-md bg-muted/10">
               <CardHeader>
-                <CardTitle className="text-lg font-bold">Log Stock Transaction</CardTitle>
-                <CardDescription>Adjust, restock, or write off damaged items for the selected store</CardDescription>
+                <CardTitle className="text-lg font-bold">Log Stock Transaction (Adjust / Restock)</CardTitle>
+                <CardDescription>Adjust, restock, or write off damaged items for the selected agent</CardDescription>
               </CardHeader>
               <form onSubmit={handleLogTransaction}>
                 <CardContent className="space-y-4">
@@ -415,7 +535,7 @@ export default function StockPage() {
                       type="text"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="e.g. Inbound batch #42, Damaged during transit"
+                      placeholder="e.g. Inbound supply batch #5, Transit damage check"
                       className="bg-card"
                       autoComplete="off"
                     />
@@ -431,6 +551,142 @@ export default function StockPage() {
                       </>
                     ) : (
                       'Log Entry'
+                    )}
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
+          )}
+
+          {/* Stock Transfer Form Panel */}
+          {showTransferForm && (
+            <Card className="border border-primary/25 shadow-md bg-muted/10">
+              <CardHeader className="bg-primary/5 pb-4">
+                <CardTitle className="text-lg font-bold flex items-center gap-2 text-primary">
+                  <ArrowRightLeft className="h-5 w-5" />
+                  Inter-Agent Stock Transfer
+                </CardTitle>
+                <CardDescription>Atomically move inventory from the currently selected agent to another sales agent</CardDescription>
+              </CardHeader>
+              <form onSubmit={handleTransferStock}>
+                <CardContent className="space-y-4 pt-4">
+                  {transferError && (
+                    <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium">
+                      ERR: {transferError}
+                    </div>
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-5">
+                    {/* Source Agent (ReadOnly Display) */}
+                    <div className="space-y-2">
+                      <Label>Source Agent (From)</Label>
+                      <Input
+                        type="text"
+                        value={agents.find(a => a.id === selectedAgentId)?.name || ''}
+                        className="bg-muted cursor-not-allowed font-medium"
+                        disabled
+                      />
+                    </div>
+
+                    {/* Destination Agent Selection */}
+                    <div className="space-y-2">
+                      <Label>Destination Agent (To)</Label>
+                      <Select value={transferDestAgentId} onValueChange={(val) => val && setTransferDestAgentId(val)}>
+                        <SelectTrigger className="bg-card">
+                          <SelectValue placeholder="Select Destination" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {agents
+                            .filter(a => a.id !== selectedAgentId)
+                            .map(a => (
+                              <SelectItem key={a.id} value={a.id!}>{a.name}</SelectItem>
+                            ))
+                          }
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Product Selection */}
+                    <div className="space-y-2">
+                      <Label>Product</Label>
+                      <Select value={transferProduct} onValueChange={(val) => val && setTransferProduct(val)}>
+                        <SelectTrigger className="bg-card">
+                          <SelectValue placeholder="Select Product" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {products.map(p => (
+                            <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Weight Category */}
+                    <div className="space-y-2">
+                      <Label>Weight</Label>
+                      <Select value={transferWeight} onValueChange={(val) => val && setTransferWeight(val)}>
+                        <SelectTrigger className="bg-card">
+                          <SelectValue placeholder="Select Weight" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {transferAvailableWeights.map(w => (
+                            <SelectItem key={w} value={w}>{w}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Transfer Qty */}
+                    <div className="space-y-2">
+                      <Label htmlFor="transferQty">Transfer Qty</Label>
+                      <div className="relative">
+                        <Input
+                          id="transferQty"
+                          type="number"
+                          value={transferQty}
+                          onChange={(e) => setTransferQty(e.target.value)}
+                          placeholder="0"
+                          min="1"
+                          className="bg-card pr-14"
+                          required
+                        />
+                        <span className="absolute right-2.5 top-2 text-xs text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded border border-border">
+                          Max {matrix[transferProduct]?.[transferWeight]?.current_stock || 0}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="transferNotes">Transfer Remarks / Notes</Label>
+                    <Input
+                      id="transferNotes"
+                      type="text"
+                      value={transferNotes}
+                      onChange={(e) => setTransferNotes(e.target.value)}
+                      placeholder="e.g. Allocation re-balancing, Re-routing stock for localized demand"
+                      className="bg-card"
+                      autoComplete="off"
+                    />
+                  </div>
+                </CardContent>
+                
+                <CardFooter className="flex justify-end border-t border-border pt-4 bg-muted/20">
+                  <Button 
+                    type="submit" 
+                    disabled={transferSubmitting || !transferDestAgentId || transferAvailableWeights.length === 0} 
+                    className="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/95 flex items-center gap-2"
+                  >
+                    {transferSubmitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Transferring...
+                      </>
+                    ) : (
+                      <>
+                        <ArrowRightLeft className="h-4 w-4" />
+                        Execute Transfer
+                      </>
                     )}
                   </Button>
                 </CardFooter>
@@ -523,7 +779,7 @@ export default function StockPage() {
                 </div>
               ) : recentTransactions.length === 0 ? (
                 <div className="text-sm text-muted-foreground italic p-6 text-center">
-                  No stock movements registered for this store.
+                  No stock movements registered for this agent.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -543,9 +799,11 @@ export default function StockPage() {
                       {recentTransactions.map((tx) => {
                         const isInbound = tx.movement_type === 'Inbound';
                         const isDamage = tx.movement_type === 'Damage';
-                        let badgeVariant: 'default' | 'secondary' | 'destructive' = 'secondary';
+                        const isTransfer = tx.movement_type === 'Transfer';
+                        let badgeVariant: 'default' | 'secondary' | 'destructive' | 'outline' = 'secondary';
                         if (isInbound) badgeVariant = 'default';
                         if (isDamage) badgeVariant = 'destructive';
+                        if (isTransfer) badgeVariant = 'outline';
 
                         return (
                           <TableRow key={tx.id} className="hover:bg-muted/50 transition-colors">
@@ -558,7 +816,7 @@ export default function StockPage() {
                             <TableCell className="font-medium">{tx.product_name}</TableCell>
                             <TableCell className="text-center">{tx.weight_category}</TableCell>
                             <TableCell className="text-center">
-                              <Badge variant={badgeVariant} className="font-semibold text-[10px] tracking-wider uppercase">
+                              <Badge variant={badgeVariant} className={`font-semibold text-[10px] tracking-wider uppercase ${isTransfer ? 'border-primary/40 text-primary bg-primary/5' : ''}`}>
                                 {tx.movement_type}
                               </Badge>
                             </TableCell>

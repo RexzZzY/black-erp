@@ -15,6 +15,7 @@ import {
   LogOut,
   Loader2,
   RefreshCw,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -120,7 +121,8 @@ export default function DashboardLayout({
     { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
     { label: "Invoices", path: "/dashboard/invoices", icon: FileText },
     { label: "Stock Tracker", path: "/dashboard/stock", icon: Database },
-    { label: "Stores", path: "/dashboard/stores", icon: Store },
+    { label: "Customers", path: "/dashboard/customers", icon: Users },
+    { label: "Sales Agents", path: "/dashboard/agents", icon: Store },
     { label: "Products & SKUs", path: "/dashboard/products", icon: Tag },
   ];
 

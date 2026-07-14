@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { getInvoices, InvoiceData } from '@/services/invoiceService';
 import { getStockLevels, StockLevel } from '@/services/stockService';
-import { getStores, StoreData } from '@/services/storeService';
+import { getAgents, AgentData } from '@/services/agentService';
 import { useProject } from '@/context/ProjectContext';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,29 +11,29 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buttonVariants } from '@/components/ui/button';
-import { Loader2, Plus, ArrowUpRight, TrendingUp, AlertCircle, Award, Package, Store } from 'lucide-react';
+import { Loader2, Plus, ArrowUpRight, TrendingUp, AlertCircle, Award, Package, UserCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export default function DashboardPage() {
   const { activeProject } = useProject();
   const [invoices, setInvoices] = useState<InvoiceData[]>([]);
   const [stockLevels, setStockLevels] = useState<StockLevel[]>([]);
-  const [stores, setStores] = useState<StoreData[]>([]);
-  const [selectedStoreId, setSelectedStoreId] = useState('ALL');
+  const [agents, setAgents] = useState<AgentData[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState('ALL');
   const [loading, setLoading] = useState(true);
 
   const fetchData = async () => {
     if (!activeProject || !activeProject.id) return;
     setLoading(true);
     try {
-      const [invoiceList, stockList, storeList] = await Promise.all([
+      const [invoiceList, stockList, agentList] = await Promise.all([
         getInvoices(activeProject.id),
         getStockLevels(activeProject.id),
-        getStores(activeProject.id)
+        getAgents(activeProject.id)
       ]);
       setInvoices(invoiceList);
       setStockLevels(stockList);
-      setStores(storeList);
+      setAgents(agentList);
     } catch (err) {
       console.error('Error fetching dashboard statistics:', err);
     } finally {
@@ -58,14 +58,14 @@ export default function DashboardPage() {
     );
   }
 
-  // Filter invoices & stock based on store selection
-  const filteredInvoices = selectedStoreId === 'ALL' 
+  // Filter invoices & stock based on agent selection
+  const filteredInvoices = selectedAgentId === 'ALL' 
     ? invoices 
-    : invoices.filter(inv => inv.store_id === selectedStoreId);
+    : invoices.filter(inv => inv.agent_id === selectedAgentId);
 
-  const filteredStock = selectedStoreId === 'ALL'
+  const filteredStock = selectedAgentId === 'ALL'
     ? stockLevels
-    : stockLevels.filter(lvl => lvl.store_id === selectedStoreId);
+    : stockLevels.filter(lvl => lvl.agent_id === selectedAgentId);
 
   // Aggregate stats
   const totalSales = filteredInvoices.reduce((acc, inv) => acc + inv.total_amount, 0);
@@ -93,7 +93,7 @@ export default function DashboardPage() {
       className: 'text-destructive border-destructive/20 bg-destructive/5'
     },
     { 
-      label: 'Partner Commissions', 
+      label: 'Agent Commissions', 
       value: `Rs. ${totalCommissions.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 
       icon: Award,
       className: 'text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-950 bg-amber-50/50 dark:bg-amber-950/20'
@@ -115,17 +115,17 @@ export default function DashboardPage() {
           <p className="text-muted-foreground text-sm">ERP Overview & Diagnostics for {activeProject.name}</p>
         </div>
         
-        {/* Store Selector Filter */}
+        {/* Agent Selector Filter */}
         <div className="flex items-center gap-2 bg-card border border-border p-1.5 rounded-lg w-full sm:w-[260px]">
-          <Store className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
-          <Select value={selectedStoreId} onValueChange={(val) => val && setSelectedStoreId(val)}>
+          <UserCheck className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
+          <Select value={selectedAgentId} onValueChange={(val) => val && setSelectedAgentId(val)}>
             <SelectTrigger className="border-0 focus:ring-0 focus:ring-offset-0 h-8 bg-transparent w-full">
-              <SelectValue placeholder="All Stores" />
+              <SelectValue placeholder="All Sales Agents" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Stores</SelectItem>
-              {stores.map(store => (
-                <SelectItem key={store.id} value={store.id!}>{store.name}</SelectItem>
+              <SelectItem value="ALL">All Sales Agents</SelectItem>
+              {agents.map(agent => (
+                <SelectItem key={agent.id} value={agent.id!}>{agent.name}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -174,10 +174,16 @@ export default function DashboardPage() {
             Adjust/Replenish Stock
           </Link>
           <Link 
-            href="/dashboard/stores" 
+            href="/dashboard/customers" 
             className={cn(buttonVariants({ variant: "secondary" }), "cursor-pointer")}
           >
-            Register Store
+            Register Customer
+          </Link>
+          <Link 
+            href="/dashboard/agents" 
+            className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer border-dashed border-primary/45")}
+          >
+            Register Sales Agent
           </Link>
         </CardContent>
       </Card>
@@ -199,7 +205,7 @@ export default function DashboardPage() {
         <CardContent className="pt-6">
           {filteredInvoices.length === 0 ? (
             <div className="text-sm text-muted-foreground italic py-4">
-              No sales logged. Initiate a transaction above.
+              No sales logged for the selected agent. Initiate a transaction above.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -207,7 +213,8 @@ export default function DashboardPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Inv No</TableHead>
-                    <TableHead>Store / Customer</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Sales Agent</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead className="text-right">Total Bill</TableHead>
                     <TableHead className="text-center">Status</TableHead>
@@ -217,7 +224,8 @@ export default function DashboardPage() {
                   {filteredInvoices.slice(0, 5).map((inv, idx) => (
                     <TableRow key={idx}>
                       <TableCell className="font-mono font-semibold text-primary">{inv.invoice_no}</TableCell>
-                      <TableCell>{inv.store_name}</TableCell>
+                      <TableCell>{inv.customer_name || 'N/A'}</TableCell>
+                      <TableCell className="text-muted-foreground">{inv.agent_name || 'N/A'}</TableCell>
                       <TableCell>
                         {inv.timestamp?.seconds 
                           ? new Date(inv.timestamp.seconds * 1000).toLocaleDateString()

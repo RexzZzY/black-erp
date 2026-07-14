@@ -2,19 +2,19 @@ import { collection, doc, getDocs, writeBatch, serverTimestamp, query, where, in
 import { db } from '@/lib/firebase';
 import { getProducts, getSkus } from './productService';
 
-export type MovementType = 'Inbound' | 'Outbound' | 'Adjustment' | 'Damage';
+export type MovementType = 'Inbound' | 'Outbound' | 'Adjustment' | 'Damage' | 'Transfer';
 
 export interface InventoryTransaction {
   id?: string;
   project_id: string;
-  store_id: string;
-  store_name: string;
+  agent_id: string;
+  agent_name: string;
   timestamp: any;
   sku_id: string;
   product_name: string;
   weight_category: string;
   movement_type: MovementType;
-  quantity: number; // positive for inbound/adjustment, negative for outbound/damage
+  quantity: number; // positive for inbound/adjustment/transfer-in, negative for outbound/damage/transfer-out
   unit_price?: number; // sold unit price (if outbound)
   reference_id?: string; // invoice ID or reason description
   notes?: string;        // additional remarks/reasons
@@ -24,8 +24,8 @@ export interface InventoryTransaction {
 export interface StockLevel {
   id?: string;
   project_id: string;
-  store_id: string;
-  store_name: string;
+  agent_id: string;
+  agent_name: string;
   sku_id: string;
   product_name: string;
   weight_category: string;
@@ -54,16 +54,16 @@ export const sortWeightCategories = (weights: string[]): string[] => {
 
 /**
  * Fetches stock level rollups from Firestore for a specific project.
- * Optionally filters by store.
+ * Optionally filters by agent.
  */
-export const getStockLevels = async (projectId: string, storeId?: string): Promise<StockLevel[]> => {
+export const getStockLevels = async (projectId: string, agentId?: string): Promise<StockLevel[]> => {
   let q = query(
     collection(db, 'stock_levels'),
     where('project_id', '==', projectId)
   );
   
-  if (storeId) {
-    q = query(q, where('store_id', '==', storeId));
+  if (agentId) {
+    q = query(q, where('agent_id', '==', agentId));
   }
   
   const querySnapshot = await getDocs(q);
@@ -80,7 +80,7 @@ export const getStockLevels = async (projectId: string, storeId?: string): Promi
  */
 export const getStockMatrix = async (
   projectId: string,
-  storeId: string
+  agentId: string
 ): Promise<{
   matrix: Record<string, Record<string, StockLevel>>;
   weightCategories: string[];
@@ -89,7 +89,7 @@ export const getStockMatrix = async (
   const [productsList, skusList, stockList] = await Promise.all([
     getProducts(projectId),
     getSkus(projectId),
-    getStockLevels(projectId, storeId)
+    getStockLevels(projectId, agentId)
   ]);
 
   const productNames = productsList.map(p => p.name);
@@ -109,8 +109,8 @@ export const getStockMatrix = async (
       if (sku) {
         matrix[product][weight] = {
           project_id: projectId,
-          store_id: storeId,
-          store_name: '',
+          agent_id: agentId,
+          agent_name: '',
           sku_id: sku.sku_id,
           product_name: product,
           weight_category: weight,
@@ -158,20 +158,20 @@ export const addStockTransactionToBatch = (
   });
 
   // 2. Reference the stock rollup document
-  // Scoped by project_store_sku to support multiple projects and stores cleanly without clash!
-  const docId = `${txData.project_id}_${txData.store_id}_${txData.sku_id}`;
+  // Scoped by project_agent_sku to support multiple projects and agents cleanly without clash!
+  const docId = `${txData.project_id}_${txData.agent_id}_${txData.sku_id}`;
   const stockLevelRef = doc(db, 'stock_levels', docId);
   
   // Calculate updates
   const isSale = txData.movement_type === 'Outbound';
-  const qtyChange = txData.quantity; // negative for sales/damages, positive for inbound
+  const qtyChange = txData.quantity; // negative for sales/damages/transfers-out, positive for inbound/transfers-in
   const saleRevenue = isSale && txData.unit_price ? Math.abs(qtyChange) * txData.unit_price : 0;
   const saleQty = isSale ? Math.abs(qtyChange) : 0;
 
   const updatePayload: any = {
     project_id: txData.project_id,
-    store_id: txData.store_id,
-    store_name: txData.store_name,
+    agent_id: txData.agent_id,
+    agent_name: txData.agent_name,
     sku_id: txData.sku_id,
     product_name: txData.product_name,
     weight_category: txData.weight_category,
@@ -191,5 +191,54 @@ export const recordInventoryTransaction = async (
 ): Promise<void> => {
   const batch = writeBatch(db);
   addStockTransactionToBatch(batch, txData);
+  await batch.commit();
+};
+
+/**
+ * Performs an atomic stock transfer between two agents.
+ */
+export const transferStock = async (
+  projectId: string,
+  sourceAgentId: string,
+  sourceAgentName: string,
+  destAgentId: string,
+  destAgentName: string,
+  skuId: string,
+  productName: string,
+  weightCategory: string,
+  quantity: number,
+  notes: string,
+  recordedBy: string
+): Promise<void> => {
+  const batch = writeBatch(db);
+  
+  // 1. Deduct from source agent
+  addStockTransactionToBatch(batch, {
+    project_id: projectId,
+    agent_id: sourceAgentId,
+    agent_name: sourceAgentName,
+    sku_id: skuId,
+    product_name: productName,
+    weight_category: weightCategory,
+    movement_type: 'Transfer',
+    quantity: -Math.abs(quantity),
+    notes: notes || `Transfer to ${destAgentName}`,
+    recorded_by: recordedBy
+  });
+
+  // 2. Add to destination agent
+  addStockTransactionToBatch(batch, {
+    project_id: projectId,
+    agent_id: destAgentId,
+    agent_name: destAgentName,
+    sku_id: skuId,
+    product_name: productName,
+    weight_category: weightCategory,
+    movement_type: 'Transfer',
+    quantity: Math.abs(quantity),
+    notes: notes || `Transfer from ${sourceAgentName}`,
+    recorded_by: recordedBy
+  });
+
   await batch.commit();
 };

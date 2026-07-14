@@ -49,9 +49,11 @@ export default function InvoicesPage() {
   };
 
   const filteredInvoices = invoices.filter(inv => {
+    const customerNameSafe = inv.customer_name || '';
+    const agentNameSafe = inv.agent_name || '';
     const matchesSearch = inv.invoice_no.toLowerCase().includes(search.toLowerCase()) ||
-                          inv.store_name.toLowerCase().includes(search.toLowerCase()) ||
-                          inv.agent_name.toLowerCase().includes(search.toLowerCase());
+                          customerNameSafe.toLowerCase().includes(search.toLowerCase()) ||
+                          agentNameSafe.toLowerCase().includes(search.toLowerCase());
     
     const matchesStatus = statusFilter === 'ALL' || inv.paid_status === statusFilter;
     
@@ -64,7 +66,7 @@ export default function InvoicesPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Sales Ledger</h1>
-          <p className="text-muted-foreground text-sm">Manage and track store invoices</p>
+          <p className="text-muted-foreground text-sm">Manage and track customer invoices, sales agents, and commissions</p>
         </div>
         <Link 
           href="/dashboard/invoices/new" 
@@ -83,7 +85,7 @@ export default function InvoicesPage() {
             type="text" 
             value={search} 
             onChange={(e) => setSearch(e.target.value)} 
-            placeholder="Search by invoice no, store or agent..." 
+            placeholder="Search by invoice no, customer or agent..." 
             className="pl-9"
           />
         </div>
@@ -121,10 +123,10 @@ export default function InvoicesPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Inv No</TableHead>
-                    <TableHead>Store / Partner</TableHead>
-                    <TableHead>Agent</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Sales Agent</TableHead>
                     <TableHead>Date</TableHead>
-                    <TableHead className="text-right">Commission</TableHead>
+                    <TableHead className="text-right">Commission (5%)</TableHead>
                     <TableHead className="text-right">Total Bill</TableHead>
                     <TableHead className="text-center">Status</TableHead>
                     <TableHead className="w-[100px]"></TableHead>
@@ -137,8 +139,8 @@ export default function InvoicesPage() {
                       <React.Fragment key={inv.id}>
                         <TableRow className="hover:bg-muted/50 transition-colors">
                           <TableCell className="font-mono font-semibold text-primary">{inv.invoice_no}</TableCell>
-                          <TableCell className="font-medium">{inv.store_name}</TableCell>
-                          <TableCell className="text-muted-foreground">{inv.agent_name}</TableCell>
+                          <TableCell className="font-medium">{inv.customer_name || 'N/A'}</TableCell>
+                          <TableCell className="text-muted-foreground">{inv.agent_name || 'N/A'}</TableCell>
                           <TableCell>
                             {inv.timestamp?.seconds 
                               ? new Date(inv.timestamp.seconds * 1000).toLocaleDateString()

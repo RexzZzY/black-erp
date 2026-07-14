@@ -4,7 +4,8 @@ import React, { useState, useEffect, KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useProject } from '@/context/ProjectContext';
-import { getStores, StoreData } from '@/services/storeService';
+import { getCustomers, CustomerData } from '@/services/customerService';
+import { getAgents, AgentData } from '@/services/agentService';
 import { getSkus, SkuData } from '@/services/productService';
 import { submitInvoice } from '@/services/invoiceService';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -13,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Loader2, BookOpen, Trash2, Plus } from 'lucide-react';
+import { Loader2, BookOpen, Trash2, Plus, Users, UserCheck } from 'lucide-react';
 
 interface LineItemDraft {
   id: string; // internal id for rendering
@@ -27,9 +28,13 @@ export const InvoiceEntry: React.FC = () => {
   const { activeProject } = useProject();
   const router = useRouter();
   
-  const [stores, setStores] = useState<StoreData[]>([]);
+  const [customers, setCustomers] = useState<CustomerData[]>([]);
+  const [agents, setAgents] = useState<AgentData[]>([]);
   const [skuCatalog, setSkuCatalog] = useState<SkuData[]>([]);
-  const [selectedStoreId, setSelectedStoreId] = useState('');
+  
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [selectedAgentId, setSelectedAgentId] = useState('');
+  
   const [lineItems, setLineItems] = useState<LineItemDraft[]>([
     { id: 'initial-0', sku_id: '', qty: '', unit_price: '' }
   ]);
@@ -38,17 +43,19 @@ export const InvoiceEntry: React.FC = () => {
   const [showCatalogHint, setShowCatalogHint] = useState(false);
   const [loading, setLoading] = useState(true);
   
-  // Fetch stores & SKUs from database
+  // Fetch customers, agents & SKUs from database
   useEffect(() => {
     const loadConfiguration = async () => {
       if (!activeProject || !activeProject.id) return;
       setLoading(true);
       try {
-        const [storeList, skuList] = await Promise.all([
-          getStores(activeProject.id),
+        const [customerList, agentList, skuList] = await Promise.all([
+          getCustomers(activeProject.id),
+          getAgents(activeProject.id),
           getSkus(activeProject.id)
         ]);
-        setStores(storeList);
+        setCustomers(customerList);
+        setAgents(agentList);
         setSkuCatalog(skuList);
       } catch (err) {
         console.error('Error fetching invoice config data:', err);
@@ -60,7 +67,7 @@ export const InvoiceEntry: React.FC = () => {
     loadConfiguration();
   }, [activeProject]);
 
-  // Global focus management & Command Palette mock
+  // Global focus management & Command Palette
   useEffect(() => {
     const handleGlobalKeyDown = (e: globalThis.KeyboardEvent) => {
       // Command Palette Trigger (Ctrl+K or Cmd+K)
@@ -77,7 +84,7 @@ export const InvoiceEntry: React.FC = () => {
     
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [lineItems, selectedStoreId, skuCatalog, activeProject]);
+  }, [lineItems, selectedCustomerId, selectedAgentId, skuCatalog, activeProject]);
 
   const totalAmount = lineItems.reduce((acc, item) => {
     const q = parseFloat(item.qty) || 0;
@@ -160,26 +167,27 @@ export const InvoiceEntry: React.FC = () => {
     if (submitting) return;
 
     if (!activeProject || !activeProject.id) {
-      alert('Error: No active project workspace selected.');
+      alert('Error: No active workspace selected.');
       return;
     }
 
     const validItems = lineItems.filter(i => i.sku_id && i.qty);
-    if (validItems.length === 0 || !selectedStoreId) {
-      alert('Error: Store selection and at least one valid Line Item are required.');
+    if (validItems.length === 0 || !selectedCustomerId || !selectedAgentId) {
+      alert('Error: Customer selection, Sales Agent selection, and at least one valid Line Item are required.');
       return;
     }
     
-    const store = stores.find(d => d.id === selectedStoreId);
-    if (!store) {
-      alert('Error: Invalid store selected.');
+    const customer = customers.find(c => c.id === selectedCustomerId);
+    const agent = agents.find(a => a.id === selectedAgentId);
+    
+    if (!customer || !agent) {
+      alert('Error: Invalid customer or agent selected.');
       return;
     }
 
     setSubmitting(true);
     
     try {
-      const agentName = user?.displayName || user?.email?.split('@')[0] || 'Unknown Agent';
       const invoiceNo = `INV-${Date.now().toString().slice(-6)}`;
       const commissionTotal = totalAmount * 0.05; // 5% Agent Commission
 
@@ -201,10 +209,10 @@ export const InvoiceEntry: React.FC = () => {
       await submitInvoice({
         project_id: activeProject.id,
         invoice_no: invoiceNo,
-        store_id: selectedStoreId,
-        store_name: store.name,
-        agent_uid: user?.uid || '',
-        agent_name: agentName,
+        customer_id: selectedCustomerId,
+        customer_name: customer.name,
+        agent_id: selectedAgentId,
+        agent_name: agent.name,
         total_amount: totalAmount,
         paid_status: 'UNPAID', // Invoices default to unpaid on creation
         commission_total: commissionTotal,
@@ -222,6 +230,8 @@ export const InvoiceEntry: React.FC = () => {
     }
   };
 
+  const isFormLocked = customers.length === 0 || agents.length === 0;
+
   if (!activeProject) return null;
 
   if (loading) {
@@ -238,7 +248,7 @@ export const InvoiceEntry: React.FC = () => {
       <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
         <div>
           <CardTitle className="text-xl font-bold">New Invoice Transaction</CardTitle>
-          <CardDescription>Enter SKU code, quantity, and unit prices</CardDescription>
+          <CardDescription>Enter recipient customer, stock source agent, and itemized invoice details</CardDescription>
         </div>
         <div className="flex flex-wrap gap-2">
           {skuCatalog.length > 0 && (
@@ -273,38 +283,73 @@ export const InvoiceEntry: React.FC = () => {
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="store_select">Select Store Branch / Customer</Label>
-            {stores.length === 0 ? (
-              <div className="text-sm text-destructive font-medium bg-destructive/5 border border-destructive/10 p-3 rounded">
-                No stores registered. Please register a store in the Store Directory first.
-              </div>
-            ) : (
-              <Select 
-                value={selectedStoreId} 
-                onValueChange={(val) => {
-                  if (val) {
-                    setSelectedStoreId(val);
-                    setTimeout(() => {
-                      document.getElementById('sku-0')?.focus();
-                    }, 0);
-                  }
-                }}
-              >
-                <SelectTrigger id="store_select" className="w-full">
-                  <SelectValue placeholder="-- Select Store --" />
-                </SelectTrigger>
-                <SelectContent>
-                  {stores.map((store) => (
-                    <SelectItem key={store.id} value={store.id!}>
-                      {store.name} ({store.owner_name})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+          {/* Customer & Agent Dropdowns */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="customer_select" className="flex items-center gap-1.5 font-medium">
+                <Users className="h-4 w-4 text-muted-foreground" />
+                Select Recipient Customer
+              </Label>
+              {customers.length === 0 ? (
+                <div className="text-sm text-destructive font-medium bg-destructive/5 border border-destructive/10 p-2.5 rounded">
+                  No customers registered. Please register a customer in the Customer Directory first.
+                </div>
+              ) : (
+                <Select 
+                  value={selectedCustomerId} 
+                  onValueChange={(val) => val && setSelectedCustomerId(val)}
+                >
+                  <SelectTrigger id="customer_select" className="w-full">
+                    <SelectValue placeholder="-- Select Customer --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {customers.map((cust) => (
+                      <SelectItem key={cust.id} value={cust.id!}>
+                        {cust.name} ({cust.owner_name})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="agent_select" className="flex items-center gap-1.5 font-medium">
+                <UserCheck className="h-4 w-4 text-muted-foreground" />
+                Select Stock Source / Sales Agent
+              </Label>
+              {agents.length === 0 ? (
+                <div className="text-sm text-destructive font-medium bg-destructive/5 border border-destructive/10 p-2.5 rounded">
+                  No sales agents registered. Please register an agent in the Sales Agent Directory first.
+                </div>
+              ) : (
+                <Select 
+                  value={selectedAgentId} 
+                  onValueChange={(val) => {
+                    if (val) {
+                      setSelectedAgentId(val);
+                      setTimeout(() => {
+                        document.getElementById('sku-0')?.focus();
+                      }, 0);
+                    }
+                  }}
+                >
+                  <SelectTrigger id="agent_select" className="w-full">
+                    <SelectValue placeholder="-- Select Sales Agent --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {agents.map((agent) => (
+                      <SelectItem key={agent.id} value={agent.id!}>
+                        {agent.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
           </div>
 
+          {/* Line Items Table */}
           <div className="border border-border rounded-md overflow-hidden bg-card">
             <Table>
               <TableHeader className="bg-muted/50">
@@ -337,7 +382,7 @@ export const InvoiceEntry: React.FC = () => {
                           placeholder="Enter SKU..."
                           className="font-mono h-8 uppercase bg-transparent"
                           autoComplete="off"
-                          disabled={stores.length === 0}
+                          disabled={isFormLocked}
                         />
                       </TableCell>
                       <TableCell>
@@ -351,7 +396,7 @@ export const InvoiceEntry: React.FC = () => {
                           placeholder="0"
                           className="font-mono h-8 bg-transparent"
                           autoComplete="off"
-                          disabled={stores.length === 0}
+                          disabled={isFormLocked}
                         />
                       </TableCell>
                       <TableCell>
@@ -365,7 +410,7 @@ export const InvoiceEntry: React.FC = () => {
                           placeholder="0.00"
                           className="font-mono h-8 bg-transparent"
                           autoComplete="off"
-                          disabled={stores.length === 0}
+                          disabled={isFormLocked}
                         />
                       </TableCell>
                       <TableCell className="text-right font-mono font-semibold pr-4">
@@ -378,7 +423,7 @@ export const InvoiceEntry: React.FC = () => {
                           size="icon"
                           onClick={() => removeRow(index)}
                           className="h-8 w-8 text-muted-foreground hover:text-destructive cursor-pointer"
-                          disabled={stores.length === 0}
+                          disabled={isFormLocked}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -397,7 +442,7 @@ export const InvoiceEntry: React.FC = () => {
               size="sm"
               onClick={addRow}
               className="cursor-pointer"
-              disabled={stores.length === 0}
+              disabled={isFormLocked}
             >
               <Plus className="mr-2 h-4 w-4" />
               Add Row
@@ -426,7 +471,7 @@ export const InvoiceEntry: React.FC = () => {
           </div>
           <Button 
             type="submit" 
-            disabled={submitting || stores.length === 0} 
+            disabled={submitting || isFormLocked || !selectedCustomerId || !selectedAgentId} 
             className="w-full sm:w-auto cursor-pointer"
           >
             {submitting ? (
