@@ -39,6 +39,7 @@ export default function ProductsPage() {
   const [selectedProductForSku, setSelectedProductForSku] = useState('');
   const [skuWeight, setSkuWeight] = useState('');
   const [skuPrice, setSkuPrice] = useState('');
+  const [skuCommissionRate, setSkuCommissionRate] = useState('5');
   const [skuFormError, setSkuFormError] = useState('');
   const [skuSubmitting, setSkuSubmitting] = useState(false);
 
@@ -110,6 +111,12 @@ export default function ProductsPage() {
       return;
     }
 
+    const commissionNum = parseFloat(skuCommissionRate);
+    if (isNaN(commissionNum) || commissionNum < 0) {
+      setSkuFormError('Commission rate must be a non-negative number.');
+      return;
+    }
+
     const product = products.find(p => p.name === selectedProductForSku);
     if (!product) {
       setSkuFormError('Product prefix not found.');
@@ -123,10 +130,12 @@ export default function ProductsPage() {
         selectedProductForSku,
         product.prefix,
         skuWeight.trim(),
-        priceNum
+        priceNum,
+        commissionNum
       );
       setSkuWeight('');
       setSkuPrice('');
+      setSkuCommissionRate('5');
       setShowSkuForm(false);
       await loadData();
     } catch (err: any) {
@@ -297,7 +306,7 @@ export default function ProductsPage() {
                   ERR: {skuFormError}
                 </div>
               )}
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-4">
                 <div className="space-y-2">
                   <Label>Core Product</Label>
                   <Select value={selectedProductForSku} onValueChange={(val) => val && setSelectedProductForSku(val)}>
@@ -333,6 +342,21 @@ export default function ProductsPage() {
                     onChange={(e) => setSkuPrice(e.target.value)} 
                     placeholder="e.g. 150"
                     min="1"
+                    className="bg-card"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="skuCommission">Commission Rate (%)</Label>
+                  <Input 
+                    id="skuCommission"
+                    type="number" 
+                    value={skuCommissionRate} 
+                    onChange={(e) => setSkuCommissionRate(e.target.value)} 
+                    placeholder="e.g. 5"
+                    min="0"
+                    max="100"
+                    step="0.1"
                     className="bg-card"
                     required
                   />
@@ -436,6 +460,7 @@ export default function ProductsPage() {
                       <TableHead>Product Line</TableHead>
                       <TableHead className="text-center">Weight</TableHead>
                       <TableHead className="text-right">Default Price</TableHead>
+                      <TableHead className="text-center">Commission</TableHead>
                       <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -446,6 +471,9 @@ export default function ProductsPage() {
                         <TableCell className="font-medium">{sku.product_name}</TableCell>
                         <TableCell className="text-center">{sku.weight_category}</TableCell>
                         <TableCell className="text-right font-mono font-bold">Rs. {sku.unit_price.toFixed(2)}</TableCell>
+                        <TableCell className="text-center font-mono font-medium">
+                          {sku.commission_rate !== undefined ? `${sku.commission_rate}%` : '5%'}
+                        </TableCell>
                         <TableCell className="text-center">
                           <Button 
                             variant="ghost" 

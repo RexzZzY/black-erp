@@ -92,6 +92,14 @@ export const InvoiceEntry: React.FC = () => {
     return acc + (q * p);
   }, 0);
 
+  const commissionTotal = lineItems.reduce((acc, item) => {
+    const q = parseFloat(item.qty) || 0;
+    const p = parseFloat(item.unit_price) || 0;
+    const sku = skuCatalog.find(s => s.sku_id === item.sku_id);
+    const rate = sku?.commission_rate !== undefined ? sku.commission_rate : 5;
+    return acc + (q * p * (rate / 100));
+  }, 0);
+
   // Core Keyboard-driven logic
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>, rowIndex: number, field: keyof LineItemDraft) => {
     if (e.key === 'Enter') {
@@ -189,7 +197,6 @@ export const InvoiceEntry: React.FC = () => {
     
     try {
       const invoiceNo = `INV-${Date.now().toString().slice(-6)}`;
-      const commissionTotal = totalAmount * 0.05; // 5% Agent Commission
 
       // Compile finalized line items with descriptions from catalog
       const itemsPayload = validItems.map(item => {
@@ -349,13 +356,14 @@ export const InvoiceEntry: React.FC = () => {
             </div>
           </div>
 
-          {/* Line Items Table */}
+           {/* Line Items Table */}
           <div className="border border-border rounded-md overflow-hidden bg-card">
             <Table>
               <TableHeader className="bg-muted/50">
                 <TableRow>
                   <TableHead className="w-[50px] text-center">#</TableHead>
                   <TableHead className="w-[280px]">SKU ID (e.g. CP-100G)</TableHead>
+                  <TableHead className="w-[100px] text-center">Comm %</TableHead>
                   <TableHead className="w-[120px]">Qty</TableHead>
                   <TableHead className="w-[150px]">Unit Price</TableHead>
                   <TableHead className="text-right">Line Total</TableHead>
@@ -384,6 +392,12 @@ export const InvoiceEntry: React.FC = () => {
                           autoComplete="off"
                           disabled={isFormLocked}
                         />
+                      </TableCell>
+                      <TableCell className="text-center font-mono text-xs text-muted-foreground">
+                        {(() => {
+                          const sku = skuCatalog.find(s => s.sku_id === item.sku_id);
+                          return sku ? `${sku.commission_rate !== undefined ? sku.commission_rate : 5}%` : '-';
+                        })()}
                       </TableCell>
                       <TableCell>
                         <Input
@@ -450,9 +464,9 @@ export const InvoiceEntry: React.FC = () => {
             
             <div className="flex flex-col items-end gap-1.5 font-mono text-sm">
               <div className="flex gap-4">
-                <span className="text-muted-foreground">Commission (5%):</span>
+                <span className="text-muted-foreground">Commission:</span>
                 <span className="font-bold text-amber-600 dark:text-amber-400">
-                  Rs. {(totalAmount * 0.05).toFixed(2)}
+                  Rs. {commissionTotal.toFixed(2)}
                 </span>
               </div>
               <div className="flex gap-4 text-base border-t border-border pt-1.5">

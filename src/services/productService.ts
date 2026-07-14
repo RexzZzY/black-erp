@@ -15,6 +15,7 @@ export interface SkuData {
   product_name: string;
   weight_category: string;
   unit_price: number;
+  commission_rate?: number;
   created_at?: any;
 }
 
@@ -117,7 +118,8 @@ export const createSku = async (
   productName: string,
   prefix: string,
   weightCategory: string,
-  unitPrice: number
+  unitPrice: number,
+  commissionRate?: number
 ): Promise<string> => {
   const cleanWeight = weightCategory.replace(/\s+/g, '').toUpperCase();
   // SKU ID is scoped by project internally or globally unique?
@@ -138,6 +140,7 @@ export const createSku = async (
     product_name: productName,
     weight_category: weightCategory,
     unit_price: unitPrice,
+    commission_rate: commissionRate !== undefined ? commissionRate : 5,
     created_at: serverTimestamp()
   });
   
@@ -189,6 +192,7 @@ export const seedDefaultSpiceCatalog = async (projectId: string): Promise<void> 
       product_name: sku.product_name,
       weight_category: sku.weight_category,
       unit_price: sku.unit_price,
+      commission_rate: 5,
       created_at: serverTimestamp()
     });
   });

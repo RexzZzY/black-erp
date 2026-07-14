@@ -79,6 +79,19 @@ export const submitInvoice = async (invoiceData: Omit<InvoiceData, 'id' | 'times
     timestamp: serverTimestamp()
   });
 
+  // 2.5 Create a corresponding commission record for the agent
+  const commissionRef = doc(collection(db, 'commissions'));
+  batch.set(commissionRef, {
+    project_id: invoiceData.project_id,
+    agent_id: invoiceData.agent_id,
+    agent_name: invoiceData.agent_name,
+    invoice_id: invoiceRef.id,
+    invoice_no: invoiceData.invoice_no,
+    amount: invoiceData.commission_total,
+    status: 'PAYABLE',
+    created_at: serverTimestamp()
+  });
+
   // 3. Add inventory transactions & update stock levels in the same batch
   invoiceData.line_items.forEach((item) => {
     addStockTransactionToBatch(batch, {

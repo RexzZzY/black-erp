@@ -52,6 +52,10 @@ service cloud.firestore {
       allow read, write: if isAuth();
     }
 
+    match /commissions/{commissionId} {
+      allow read, write: if isAuth();
+    }
+
     match /inventory_transactions/{txId} {
       allow read, write: if isAuth();
     }
