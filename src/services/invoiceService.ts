@@ -1,7 +1,5 @@
-import { collection, doc, writeBatch, serverTimestamp, getFirestore } from 'firebase/firestore';
-
-// Note: Ensure you initialize Firebase in your app entry point before using this service.
-const db = getFirestore();
+import { collection, doc, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 export interface LineItem {
   sku_id: string;
