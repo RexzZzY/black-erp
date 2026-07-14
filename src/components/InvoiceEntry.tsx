@@ -164,11 +164,11 @@ export const InvoiceEntry: React.FC = () => {
         <table className="line-items-table">
           <thead>
             <tr>
-              <th width="5%">#</th>
-              <th width="40%">SKU_ID</th>
-              <th width="15%">QTY</th>
-              <th width="20%">UNIT_PRICE</th>
-              <th width="20%" style={{ textAlign: 'right' }}>L_TOTAL</th>
+              <th style={{ width: '5%' }}>#</th>
+              <th style={{ width: '40%' }}>SKU_ID</th>
+              <th style={{ width: '15%' }}>QTY</th>
+              <th style={{ width: '20%' }}>UNIT_PRICE</th>
+              <th style={{ width: '20%', textAlign: 'right' }}>L_TOTAL</th>
             </tr>
           </thead>
           <tbody>
