@@ -280,7 +280,7 @@ export default function AgentsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="min-w-[700px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Agent Name</TableHead>
@@ -399,8 +399,8 @@ export default function AgentsPage() {
 
               {/* Commission Logs */}
               <div className="border border-border rounded-md overflow-hidden bg-card">
-                <div className="max-h-[220px] overflow-y-auto">
-                  <Table>
+                <div className="max-h-[220px] overflow-auto">
+                  <Table className="min-w-[400px]">
                     <TableHeader className="bg-muted/50 sticky top-0 z-10">
                       <TableRow>
                         <TableHead>Invoice</TableHead>

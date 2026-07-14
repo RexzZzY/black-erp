@@ -119,7 +119,7 @@ export default function InvoicesPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="min-w-[800px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Inv No</TableHead>
@@ -186,8 +186,8 @@ export default function InvoicesPage() {
                                 <h4 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                                   Line Items Breakdown
                                 </h4>
-                                <div className="border border-border rounded-md bg-card overflow-hidden">
-                                  <Table>
+                                <div className="border border-border rounded-md bg-card overflow-x-auto">
+                                  <Table className="min-w-[600px]">
                                     <TableHeader className="bg-muted/50">
                                       <TableRow>
                                         <TableHead className="font-mono text-xs">SKU ID</TableHead>

@@ -443,8 +443,8 @@ export const InvoiceEntry: React.FC = () => {
           </div>
 
           {/* Line Items Table */}
-          <div className="border border-border rounded-md overflow-hidden bg-card">
-            <Table>
+          <div className="border border-border rounded-md overflow-x-auto bg-card">
+            <Table className="min-w-[800px]">
               <TableHeader className="bg-muted/50">
                 <TableRow>
                   <TableHead className="w-[50px] text-center">#</TableHead>

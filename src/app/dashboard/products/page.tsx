@@ -408,7 +408,7 @@ export default function ProductsPage() {
                 Product Catalog
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-0 max-h-[500px] overflow-y-auto">
+            <CardContent className="p-0 max-h-[500px] overflow-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -447,13 +447,13 @@ export default function ProductsPage() {
                 Active SKUs & Packages
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-0 max-h-[500px] overflow-y-auto">
+            <CardContent className="p-0 max-h-[500px] overflow-auto">
               {skus.length === 0 ? (
                 <div className="text-sm text-muted-foreground italic p-6 text-center">
                   No SKUs registered. Add a SKU to a product to allow stock movements and invoicing.
                 </div>
               ) : (
-                <Table>
+                <Table className="min-w-[600px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead>SKU ID</TableHead>
