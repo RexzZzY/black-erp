@@ -1,4 +1,4 @@
-import { collection, doc, writeBatch, serverTimestamp, getDocs, query, orderBy, updateDoc } from 'firebase/firestore';
+import { collection, doc, writeBatch, serverTimestamp, getDocs, query, where, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { addStockTransactionToBatch } from './stockService';
 
@@ -12,6 +12,7 @@ export interface LineItem {
 
 export interface InvoiceData {
   id?: string;
+  project_id: string; // scoped to project
   invoice_no: string;
   store_id: string;
   store_name: string;
@@ -27,10 +28,14 @@ export interface InvoiceData {
 const COLLECTION_NAME = 'invoices';
 
 /**
- * Fetches all invoices, ordered by timestamp descending.
+ * Fetches all invoices for a specific project.
+ * Sorts them in memory by timestamp descending to avoid composite index requirements in Firestore.
  */
-export const getInvoices = async (): Promise<InvoiceData[]> => {
-  const q = query(collection(db, COLLECTION_NAME), orderBy('timestamp', 'desc'));
+export const getInvoices = async (projectId: string): Promise<InvoiceData[]> => {
+  const q = query(
+    collection(db, COLLECTION_NAME),
+    where('project_id', '==', projectId)
+  );
   const querySnapshot = await getDocs(q);
   const invoices: InvoiceData[] = [];
   querySnapshot.forEach((doc) => {
@@ -39,7 +44,13 @@ export const getInvoices = async (): Promise<InvoiceData[]> => {
       ...doc.data()
     } as InvoiceData);
   });
-  return invoices;
+
+  // Sort in memory by timestamp desc
+  return invoices.sort((a, b) => {
+    const timeA = a.timestamp?.seconds || 0;
+    const timeB = b.timestamp?.seconds || 0;
+    return timeB - timeA;
+  });
 };
 
 /**
@@ -71,6 +82,9 @@ export const submitInvoice = async (invoiceData: Omit<InvoiceData, 'id' | 'times
   // 3. Add inventory transactions & update stock levels in the same batch
   invoiceData.line_items.forEach((item) => {
     addStockTransactionToBatch(batch, {
+      project_id: invoiceData.project_id,
+      store_id: invoiceData.store_id,
+      store_name: invoiceData.store_name,
       sku_id: item.sku_id,
       product_name: item.product_name,
       weight_category: item.weight_category,

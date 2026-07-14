@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { getDealers, createDealer, DealerData } from '@/services/dealerService';
+import { getStores, createStore, StoreData } from '@/services/storeService';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
@@ -10,9 +11,10 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Loader2, Plus, X, Search, Store } from 'lucide-react';
 
-export default function DealersPage() {
+export default function StoresPage() {
   const { user } = useAuth();
-  const [dealers, setDealers] = useState<DealerData[]>([]);
+  const { activeProject } = useProject();
+  const [stores, setStores] = useState<StoreData[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   
@@ -25,25 +27,32 @@ export default function DealersPage() {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchDealersList = async () => {
+  const fetchStoresList = async () => {
+    if (!activeProject || !activeProject.id) return;
     setLoading(true);
     try {
-      const list = await getDealers();
-      setDealers(list);
+      const list = await getStores(activeProject.id);
+      setStores(list);
     } catch (err) {
-      console.error('Error fetching dealers:', err);
+      console.error('Error fetching stores:', err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDealersList();
-  }, []);
+    fetchStoresList();
+  }, [activeProject]);
 
-  const handleAddDealer = async (e: React.FormEvent) => {
+  const handleAddStore = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    
+    if (!activeProject || !activeProject.id) {
+      setFormError('No active workspace selected.');
+      return;
+    }
+
     setSubmitting(true);
 
     if (!storeName || !ownerName || !contactNumber || !address) {
@@ -55,7 +64,8 @@ export default function DealersPage() {
     try {
       const agentName = user?.displayName || user?.email?.split('@')[0] || 'Unknown Agent';
       
-      await createDealer({
+      await createStore({
+        project_id: activeProject.id,
         name: storeName.toUpperCase(),
         owner_name: ownerName,
         contact_number: contactNumber,
@@ -72,7 +82,7 @@ export default function DealersPage() {
       setShowForm(false);
       
       // Refresh list
-      await fetchDealersList();
+      await fetchStoresList();
     } catch (err: any) {
       console.error(err);
       setFormError(err.message || 'Failed to save store record.');
@@ -81,20 +91,22 @@ export default function DealersPage() {
     }
   };
 
-  const filteredDealers = dealers.filter(dealer => 
-    dealer.name.toLowerCase().includes(search.toLowerCase()) ||
-    dealer.owner_name.toLowerCase().includes(search.toLowerCase()) ||
-    dealer.address.toLowerCase().includes(search.toLowerCase()) ||
-    dealer.assigned_agent_name.toLowerCase().includes(search.toLowerCase())
+  const filteredStores = stores.filter(store => 
+    store.name.toLowerCase().includes(search.toLowerCase()) ||
+    store.owner_name.toLowerCase().includes(search.toLowerCase()) ||
+    store.address.toLowerCase().includes(search.toLowerCase()) ||
+    store.assigned_agent_name.toLowerCase().includes(search.toLowerCase())
   );
+
+  if (!activeProject) return null;
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dealer Directory</h1>
-          <p className="text-muted-foreground text-sm">Register and manage partner stores</p>
+          <h1 className="text-3xl font-bold tracking-tight">Store Directory</h1>
+          <p className="text-muted-foreground text-sm">Register and manage branches/dealer locations for {activeProject.name}</p>
         </div>
         <Button 
           onClick={() => setShowForm(!showForm)}
@@ -119,10 +131,10 @@ export default function DealersPage() {
       {showForm && (
         <Card className="border border-primary/20 shadow-md bg-muted/10">
           <CardHeader>
-            <CardTitle className="text-lg font-bold">Add New Dealer Store</CardTitle>
-            <CardDescription>Enter the partner store and owner registration details</CardDescription>
+            <CardTitle className="text-lg font-bold">Add New Store Branch</CardTitle>
+            <CardDescription>Enter the partner store or branch registration details</CardDescription>
           </CardHeader>
-          <form onSubmit={handleAddDealer}>
+          <form onSubmit={handleAddStore}>
             <CardContent className="space-y-4">
               {formError && (
                 <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium">
@@ -222,18 +234,18 @@ export default function DealersPage() {
         <CardHeader className="border-b border-border pb-4">
           <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
             <Store className="h-4 w-4" />
-            Active Partner Registry
+            Active Store Registry
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
             <div className="flex h-32 items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="ml-2 text-sm text-muted-foreground">Scanning directory...</span>
+              <span className="ml-2 text-sm text-muted-foreground">Scanning registry...</span>
             </div>
-          ) : filteredDealers.length === 0 ? (
+          ) : filteredStores.length === 0 ? (
             <div className="text-sm text-muted-foreground italic p-6 text-center">
-              No matching dealer records found.
+              No matching store records found.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -248,13 +260,13 @@ export default function DealersPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredDealers.map((dealer) => (
-                    <TableRow key={dealer.id} className="hover:bg-muted/50 transition-colors">
-                      <TableCell className="font-bold text-foreground">{dealer.name}</TableCell>
-                      <TableCell className="font-medium">{dealer.owner_name}</TableCell>
-                      <TableCell className="font-mono text-xs">{dealer.contact_number}</TableCell>
-                      <TableCell className="text-muted-foreground">{dealer.address}</TableCell>
-                      <TableCell className="text-amber-600 dark:text-amber-400 font-semibold">{dealer.assigned_agent_name}</TableCell>
+                  {filteredStores.map((store) => (
+                    <TableRow key={store.id} className="hover:bg-muted/50 transition-colors">
+                      <TableCell className="font-bold text-foreground">{store.name}</TableCell>
+                      <TableCell className="font-medium">{store.owner_name}</TableCell>
+                      <TableCell className="font-mono text-xs">{store.contact_number}</TableCell>
+                      <TableCell className="text-muted-foreground">{store.address}</TableCell>
+                      <TableCell className="text-amber-600 dark:text-amber-400 font-semibold">{store.assigned_agent_name}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

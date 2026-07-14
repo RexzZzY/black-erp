@@ -4,14 +4,14 @@ import React, { useEffect, useState } from 'react';
 import { 
   getStockMatrix, 
   recordInventoryTransaction, 
-  SPICE_PRODUCTS, 
-  WEIGHT_CATEGORIES, 
-  getSkuId,
   StockLevel,
   MovementType
 } from '@/services/stockService';
+import { getProducts, getSkus, ProductData, SkuData } from '@/services/productService';
+import { getStores, StoreData } from '@/services/storeService';
 import { useAuth } from '@/context/AuthContext';
-import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { useProject } from '@/context/ProjectContext';
+import { collection, getDocs, query, where, limit } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -20,10 +20,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Plus, X, Package, DollarSign, Database, History } from 'lucide-react';
+import { Loader2, Plus, X, Package, DollarSign, Database, History, Store as StoreIcon } from 'lucide-react';
+import Link from 'next/link';
 
 interface FlatTransaction {
   id: string;
+  project_id: string;
+  store_id: string;
+  store_name: string;
   timestamp: any;
   sku_id: string;
   product_name: string;
@@ -37,36 +41,96 @@ interface FlatTransaction {
 
 export default function StockPage() {
   const { user } = useAuth();
+  const { activeProject } = useProject();
+  
+  const [stores, setStores] = useState<StoreData[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState('');
+  
+  const [products, setProducts] = useState<ProductData[]>([]);
+  const [skus, setSkus] = useState<SkuData[]>([]);
+  
   const [matrix, setMatrix] = useState<Record<string, Record<string, StockLevel>>>({});
+  const [weightCategories, setWeightCategories] = useState<string[]>([]);
   const [recentTransactions, setRecentTransactions] = useState<FlatTransaction[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Form states
   const [showLogForm, setShowLogForm] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState(SPICE_PRODUCTS[0]);
-  const [selectedWeight, setSelectedWeight] = useState(WEIGHT_CATEGORIES[0]);
+  const [selectedProduct, setSelectedProduct] = useState('');
+  const [selectedWeight, setSelectedWeight] = useState('');
   const [movementType, setMovementType] = useState<Exclude<MovementType, 'Outbound'>>('Inbound');
   const [quantity, setQuantity] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
+  // Fetch initial project data (stores, products, SKUs)
+  useEffect(() => {
+    const initPage = async () => {
+      if (!activeProject || !activeProject.id) return;
+      setLoading(true);
+      try {
+        const [storeList, prodList, skuList] = await Promise.all([
+          getStores(activeProject.id),
+          getProducts(activeProject.id),
+          getSkus(activeProject.id)
+        ]);
+        
+        setStores(storeList);
+        setProducts(prodList);
+        setSkus(skuList);
+        
+        if (storeList.length > 0) {
+          setSelectedStoreId(storeList[0].id!);
+        } else {
+          setSelectedStoreId('');
+        }
+        
+        if (prodList.length > 0) {
+          setSelectedProduct(prodList[0].name);
+        }
+      } catch (err) {
+        console.error('Error loading initial stock configurations:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    initPage();
+  }, [activeProject]);
+
+  // Load stock matrix & transactions when selected store changes
   const fetchStockData = async () => {
+    if (!activeProject || !activeProject.id || !selectedStoreId) return;
     setLoading(true);
     try {
-      const matrixData = await getStockMatrix();
-      setMatrix(matrixData);
+      const res = await getStockMatrix(activeProject.id, selectedStoreId);
+      setMatrix(res.matrix);
+      setWeightCategories(res.weightCategories);
 
+      // Fetch recent transactions for this store and project
       const txRef = collection(db, 'inventory_transactions');
-      const q = query(txRef, orderBy('timestamp', 'desc'), limit(10));
+      const q = query(
+        txRef, 
+        where('project_id', '==', activeProject.id),
+        where('store_id', '==', selectedStoreId)
+      );
       const txSnap = await getDocs(q);
       const list: FlatTransaction[] = [];
       txSnap.forEach(doc => {
         list.push({ id: doc.id, ...doc.data() } as FlatTransaction);
       });
-      setRecentTransactions(list);
+      
+      // Sort in memory by timestamp descending
+      const sortedList = list.sort((a, b) => {
+        const timeA = a.timestamp?.seconds || 0;
+        const timeB = b.timestamp?.seconds || 0;
+        return timeB - timeA;
+      });
+      
+      setRecentTransactions(sortedList.slice(0, 10));
     } catch (err) {
-      console.error('Error fetching stock data:', err);
+      console.error('Error fetching stock matrix & transactions:', err);
     } finally {
       setLoading(false);
     }
@@ -74,34 +138,66 @@ export default function StockPage() {
 
   useEffect(() => {
     fetchStockData();
-  }, []);
+  }, [selectedStoreId]);
+
+  // Filter weights when product changes in the form
+  const availableWeights = skus
+    .filter(s => s.product_name === selectedProduct)
+    .map(s => s.weight_category);
+    
+  useEffect(() => {
+    if (availableWeights.length > 0) {
+      setSelectedWeight(availableWeights[0]);
+    } else {
+      setSelectedWeight('');
+    }
+  }, [selectedProduct, skus]);
 
   const handleLogTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    setSubmitting(true);
+    
+    if (!activeProject || !activeProject.id || !selectedStoreId) {
+      setFormError('Workspace and Store selection are required.');
+      return;
+    }
 
     const qtyNum = parseInt(quantity);
     if (!quantity || isNaN(qtyNum) || qtyNum <= 0) {
       setFormError('Quantity must be a positive integer.');
-      setSubmitting(false);
       return;
     }
 
+    const activeStore = stores.find(s => s.id === selectedStoreId);
+    if (!activeStore) {
+      setFormError('Active store not found.');
+      return;
+    }
+
+    // Find the SKU ID
+    const skuInfo = skus.find(s => s.product_name === selectedProduct && s.weight_category === selectedWeight);
+    if (!skuInfo) {
+      setFormError('SKU ID could not be found for the selected combination.');
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      const skuId = getSkuId(selectedProduct, selectedWeight);
       let finalQuantity = qtyNum;
       if (movementType === 'Damage') {
         finalQuantity = -Math.abs(qtyNum);
       }
 
       await recordInventoryTransaction({
-        sku_id: skuId,
+        project_id: activeProject.id,
+        store_id: selectedStoreId,
+        store_name: activeStore.name,
+        sku_id: skuInfo.sku_id,
         product_name: selectedProduct,
         weight_category: selectedWeight,
         movement_type: movementType,
         quantity: finalQuantity,
-        notes: notes || `${movementType} entry for ${skuId}`,
+        notes: notes || `${movementType} entry for ${skuInfo.sku_id}`,
         recorded_by: user?.email || 'System'
       });
 
@@ -116,6 +212,8 @@ export default function StockPage() {
       setSubmitting(false);
     }
   };
+
+  if (!activeProject) return null;
 
   // Calculate totals
   let totalStockValuation = 0;
@@ -138,283 +236,347 @@ export default function StockPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Stock Registry</h1>
-          <p className="text-muted-foreground text-sm">Warehouse inventory levels and stock movements</p>
+          <p className="text-muted-foreground text-sm">Warehouse inventory levels and stock movements for {activeProject.name}</p>
         </div>
-        <Button 
-          onClick={() => setShowLogForm(!showLogForm)}
-          variant={showLogForm ? 'secondary' : 'default'}
-          className="cursor-pointer"
-        >
-          {showLogForm ? (
-            <>
-              <X className="mr-2 h-4 w-4" />
-              Close Panel
-            </>
-          ) : (
-            <>
-              <Plus className="mr-2 h-4 w-4" />
-              Log Stock Movement
-            </>
-          )}
-        </Button>
-      </div>
-
-      {/* Widgets */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card className="shadow-sm border border-border">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Total Warehouse Units
-            </CardTitle>
-            <Package className="h-4 w-4 text-primary animate-pulse" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold font-mono text-primary">{totalUnitsStock} Units</div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-sm border border-border">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Estimated Stock Valuation
-            </CardTitle>
-            <DollarSign className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400">
-              Rs. {totalStockValuation.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+        
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          {/* Store Selector dropdown */}
+          {stores.length > 0 && (
+            <div className="flex items-center gap-2 bg-card border border-border p-1.5 rounded-lg w-full sm:w-[220px]">
+              <StoreIcon className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
+              <Select value={selectedStoreId} onValueChange={(val) => val && setSelectedStoreId(val)}>
+                <SelectTrigger className="border-0 focus:ring-0 focus:ring-offset-0 h-8 bg-transparent w-full">
+                  <SelectValue placeholder="Select Store" />
+                </SelectTrigger>
+                <SelectContent>
+                  {stores.map(store => (
+                    <SelectItem key={store.id} value={store.id!}>{store.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </CardContent>
-        </Card>
+          )}
+          
+          {stores.length > 0 && (
+            <Button 
+              onClick={() => setShowLogForm(!showLogForm)}
+              variant={showLogForm ? 'secondary' : 'default'}
+              className="cursor-pointer"
+            >
+              {showLogForm ? (
+                <>
+                  <X className="mr-2 h-4 w-4" />
+                  Close Panel
+                </>
+              ) : (
+                <>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Log Stock Movement
+                </>
+              )}
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Log Stock Movement Form Panel */}
-      {showLogForm && (
-        <Card className="border border-primary/20 shadow-md bg-muted/10">
-          <CardHeader>
-            <CardTitle className="text-lg font-bold">Log Stock Transaction</CardTitle>
-            <CardDescription>Adjust, restock, or write off damaged items</CardDescription>
-          </CardHeader>
-          <form onSubmit={handleLogTransaction}>
-            <CardContent className="space-y-4">
-              {formError && (
-                <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium">
-                  ERR: {formError}
+      {stores.length === 0 ? (
+        <Card className="border border-border p-8 text-center space-y-4">
+          <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+            <StoreIcon className="h-6 w-6" />
+          </div>
+          <div className="space-y-1">
+            <CardTitle className="text-lg">No Stores Registered</CardTitle>
+            <CardDescription className="text-sm max-w-md mx-auto">
+              You must register at least one store branch or location before you can track inventory levels or log transactions.
+            </CardDescription>
+          </div>
+          <Link href="/dashboard/stores" className="inline-block">
+            <Button className="cursor-pointer">
+              Go to Store Directory
+            </Button>
+          </Link>
+        </Card>
+      ) : (
+        <>
+          {/* Widgets */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="shadow-sm border border-border">
+              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Total Store Units
+                </CardTitle>
+                <Package className="h-4 w-4 text-primary animate-pulse" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold font-mono text-primary">{totalUnitsStock} Units</div>
+              </CardContent>
+            </Card>
+
+            <Card className="shadow-sm border border-border">
+              <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Estimated Stock Valuation
+                </CardTitle>
+                <DollarSign className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400">
+                  Rs. {totalStockValuation.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Log Stock Movement Form Panel */}
+          {showLogForm && (
+            <Card className="border border-primary/20 shadow-md bg-muted/10">
+              <CardHeader>
+                <CardTitle className="text-lg font-bold">Log Stock Transaction</CardTitle>
+                <CardDescription>Adjust, restock, or write off damaged items for the selected store</CardDescription>
+              </CardHeader>
+              <form onSubmit={handleLogTransaction}>
+                <CardContent className="space-y-4">
+                  {formError && (
+                    <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium">
+                      ERR: {formError}
+                    </div>
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
+                    <div className="space-y-2">
+                      <Label>Product Name</Label>
+                      {products.length === 0 ? (
+                        <div className="text-xs text-muted-foreground italic py-2">No products found</div>
+                      ) : (
+                        <Select value={selectedProduct} onValueChange={(val) => val && setSelectedProduct(val)}>
+                          <SelectTrigger className="bg-card">
+                            <SelectValue placeholder="Select Product" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {products.map(p => (
+                              <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Weight Category</Label>
+                      {availableWeights.length === 0 ? (
+                        <div className="text-xs text-muted-foreground italic py-2">No SKUs defined</div>
+                      ) : (
+                        <Select value={selectedWeight} onValueChange={(val) => val && setSelectedWeight(val)}>
+                          <SelectTrigger className="bg-card">
+                            <SelectValue placeholder="Select Weight" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableWeights.map(w => (
+                              <SelectItem key={w} value={w}>{w}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Transaction Type</Label>
+                      <Select value={movementType} onValueChange={(val) => val && setMovementType(val as any)}>
+                        <SelectTrigger className="bg-card">
+                          <SelectValue placeholder="Select Type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Inbound">Inbound (Restock)</SelectItem>
+                          <SelectItem value="Damage">Damage (Write-off)</SelectItem>
+                          <SelectItem value="Adjustment">Adjustment (Audit)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="quantity">Quantity</Label>
+                      <Input
+                        id="quantity"
+                        type="number"
+                        value={quantity}
+                        onChange={(e) => setQuantity(e.target.value)}
+                        placeholder="e.g. 50"
+                        min="1"
+                        className="bg-card"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="notes">Reference Notes / Reason</Label>
+                    <Input
+                      id="notes"
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="e.g. Inbound batch #42, Damaged during transit"
+                      className="bg-card"
+                      autoComplete="off"
+                    />
+                  </div>
+                </CardContent>
+                
+                <CardFooter className="flex justify-end border-t border-border pt-4 bg-muted/20">
+                  <Button type="submit" disabled={submitting || products.length === 0 || availableWeights.length === 0} className="cursor-pointer">
+                    {submitting ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Recording...
+                      </>
+                    ) : (
+                      'Log Entry'
+                    )}
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
+          )}
+
+          {/* Stock Matrix Display Grid */}
+          <Card className="border border-border shadow-sm">
+            <CardHeader className="border-b border-border pb-4">
+              <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                <Database className="h-4 w-4" />
+                Realtime Stock Level Matrix
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {loading ? (
+                <div className="flex h-32 items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="ml-2 text-sm text-muted-foreground">Compiling matrix...</span>
+                </div>
+              ) : products.length === 0 ? (
+                <div className="text-sm text-muted-foreground italic p-6 text-center">
+                  No products registered in this workspace yet. Manage them under the "Products & SKUs" tab.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="font-semibold">Product</TableHead>
+                        {weightCategories.map(w => (
+                          <TableHead key={w} className="text-center font-semibold uppercase">{w}</TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {products.map((prod) => (
+                        <TableRow key={prod.id} className="hover:bg-muted/50 transition-colors">
+                          <TableCell className="font-bold text-foreground">{prod.name}</TableCell>
+                          {weightCategories.map((w) => {
+                            const cell = matrix[prod.name]?.[w];
+                            if (!cell) {
+                              // SKU does not exist for this combination
+                              return (
+                                <TableCell key={w} className="text-center py-4 text-muted-foreground font-mono text-xs">
+                                  -
+                                </TableCell>
+                              );
+                            }
+                            
+                            const displayPrice = cell.average_selling_price || 0;
+                            const hasStock = cell.current_stock > 0;
+                            return (
+                              <TableCell key={w} className="text-center py-4">
+                                <div className={`text-base font-bold font-mono ${hasStock ? 'text-primary' : 'text-muted-foreground'}`}>
+                                  {cell.current_stock}
+                                </div>
+                                <div className="text-[10px] text-muted-foreground mt-0.5 font-mono">
+                                  Avg: Rs.{displayPrice.toFixed(0)}
+                                </div>
+                                <div className="text-[10px] text-blue-600 dark:text-blue-400 font-mono mt-0.5">
+                                  Val: Rs.{(cell.current_stock * displayPrice).toFixed(0)}
+                                </div>
+                              </TableCell>
+                            );
+                          })}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
               )}
-
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
-                <div className="space-y-2">
-                  <Label>Product / Spice</Label>
-                  <Select value={selectedProduct} onValueChange={(val) => val && setSelectedProduct(val)}>
-                    <SelectTrigger className="bg-card">
-                      <SelectValue placeholder="Select Spice" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SPICE_PRODUCTS.map(p => (
-                        <SelectItem key={p} value={p}>{p}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Weight Category</Label>
-                  <Select value={selectedWeight} onValueChange={(val) => val && setSelectedWeight(val)}>
-                    <SelectTrigger className="bg-card">
-                      <SelectValue placeholder="Select Weight" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {WEIGHT_CATEGORIES.map(w => (
-                        <SelectItem key={w} value={w}>{w}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Transaction Type</Label>
-                  <Select value={movementType} onValueChange={(val) => val && setMovementType(val as any)}>
-                    <SelectTrigger className="bg-card">
-                      <SelectValue placeholder="Select Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Inbound">Inbound (Restock)</SelectItem>
-                      <SelectItem value="Damage">Damage (Write-off)</SelectItem>
-                      <SelectItem value="Adjustment">Adjustment (Audit)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="quantity">Quantity</Label>
-                  <Input
-                    id="quantity"
-                    type="number"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    placeholder="e.g. 50"
-                    min="1"
-                    className="bg-card"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="notes">Reference Notes / Reason</Label>
-                <Input
-                  id="notes"
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Inbound batch #42, Damaged during transit"
-                  className="bg-card"
-                  autoComplete="off"
-                />
-              </div>
             </CardContent>
-            
-            <CardFooter className="flex justify-end border-t border-border pt-4 bg-muted/20">
-              <Button type="submit" disabled={submitting} className="cursor-pointer">
-                {submitting ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Recording...
-                  </>
-                ) : (
-                  'Log Entry'
-                )}
-              </Button>
-            </CardFooter>
-          </form>
-        </Card>
-      )}
+          </Card>
 
-      {/* Stock Matrix Display Grid */}
-      <Card className="border border-border shadow-sm">
-        <CardHeader className="border-b border-border pb-4">
-          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <Database className="h-4 w-4" />
-            Realtime Stock Level Matrix
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="flex h-32 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="ml-2 text-sm text-muted-foreground">Compiling matrix...</span>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="font-semibold">Spice / Product</TableHead>
-                    {WEIGHT_CATEGORIES.map(w => (
-                      <TableHead key={w} className="text-center font-semibold uppercase">{w}</TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {SPICE_PRODUCTS.map((prod) => (
-                    <TableRow key={prod} className="hover:bg-muted/50 transition-colors">
-                      <TableCell className="font-bold text-foreground">{prod}</TableCell>
-                      {WEIGHT_CATEGORIES.map((w) => {
-                        const cell = matrix[prod]?.[w] || { current_stock: 0, average_selling_price: 0 };
-                        const displayPrice = cell.average_selling_price || 500;
-                        const hasStock = cell.current_stock > 0;
+          {/* Transaction Ledger Log */}
+          <Card className="border border-border shadow-sm">
+            <CardHeader className="border-b border-border pb-4">
+              <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                <History className="h-4 w-4" />
+                Inventory Transactions Ledger
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {loading ? (
+                <div className="flex h-32 items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="ml-2 text-sm text-muted-foreground">Loading transaction history...</span>
+                </div>
+              ) : recentTransactions.length === 0 ? (
+                <div className="text-sm text-muted-foreground italic p-6 text-center">
+                  No stock movements registered for this store.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Timestamp</TableHead>
+                        <TableHead>SKU ID</TableHead>
+                        <TableHead>Product</TableHead>
+                        <TableHead className="text-center">Weight</TableHead>
+                        <TableHead className="text-center">Type</TableHead>
+                        <TableHead className="text-right">Quantity</TableHead>
+                        <TableHead className="pl-6">Reference / Notes</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recentTransactions.map((tx) => {
+                        const isInbound = tx.movement_type === 'Inbound';
+                        const isDamage = tx.movement_type === 'Damage';
+                        let badgeVariant: 'default' | 'secondary' | 'destructive' = 'secondary';
+                        if (isInbound) badgeVariant = 'default';
+                        if (isDamage) badgeVariant = 'destructive';
+
                         return (
-                          <TableCell key={w} className="text-center py-4">
-                            <div className={`text-base font-bold font-mono ${hasStock ? 'text-primary' : 'text-muted-foreground'}`}>
-                              {cell.current_stock}
-                            </div>
-                            <div className="text-[10px] text-muted-foreground mt-0.5 font-mono">
-                              Avg: Rs.{displayPrice.toFixed(0)}
-                            </div>
-                            <div className="text-[10px] text-blue-600 dark:text-blue-400 font-mono mt-0.5">
-                              Val: Rs.{(cell.current_stock * displayPrice).toFixed(0)}
-                            </div>
-                          </TableCell>
+                          <TableRow key={tx.id} className="hover:bg-muted/50 transition-colors">
+                            <TableCell className="text-muted-foreground text-xs">
+                              {tx.timestamp?.seconds 
+                                ? new Date(tx.timestamp.seconds * 1000).toLocaleString()
+                                : new Date().toLocaleString()}
+                            </TableCell>
+                            <TableCell className="font-mono font-semibold text-primary">{tx.sku_id}</TableCell>
+                            <TableCell className="font-medium">{tx.product_name}</TableCell>
+                            <TableCell className="text-center">{tx.weight_category}</TableCell>
+                            <TableCell className="text-center">
+                              <Badge variant={badgeVariant} className="font-semibold text-[10px] tracking-wider uppercase">
+                                {tx.movement_type}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className={`text-right font-mono font-bold ${tx.quantity > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>
+                              {tx.quantity > 0 ? `+${tx.quantity}` : tx.quantity}
+                            </TableCell>
+                            <TableCell className="pl-6 text-muted-foreground text-xs">{tx.notes || tx.reference_id || '-'}</TableCell>
+                          </TableRow>
                         );
                       })}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Transaction Ledger Log */}
-      <Card className="border border-border shadow-sm">
-        <CardHeader className="border-b border-border pb-4">
-          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-            <History className="h-4 w-4" />
-            Inventory Transactions Ledger
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {loading ? (
-            <div className="flex h-32 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="ml-2 text-sm text-muted-foreground">Loading transaction history...</span>
-            </div>
-          ) : recentTransactions.length === 0 ? (
-            <div className="text-sm text-muted-foreground italic p-6 text-center">
-              No stock movements registered.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Timestamp</TableHead>
-                    <TableHead>SKU ID</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead className="text-center">Weight</TableHead>
-                    <TableHead className="text-center">Type</TableHead>
-                    <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="pl-6">Reference / Notes</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recentTransactions.map((tx) => {
-                    const isInbound = tx.movement_type === 'Inbound';
-                    const isDamage = tx.movement_type === 'Damage';
-                    let badgeVariant: 'default' | 'secondary' | 'destructive' = 'secondary';
-                    if (isInbound) badgeVariant = 'default';
-                    if (isDamage) badgeVariant = 'destructive';
-
-                    return (
-                      <TableRow key={tx.id} className="hover:bg-muted/50 transition-colors">
-                        <TableCell className="text-muted-foreground text-xs">
-                          {tx.timestamp?.seconds 
-                            ? new Date(tx.timestamp.seconds * 1000).toLocaleString()
-                            : new Date().toLocaleString()}
-                        </TableCell>
-                        <TableCell className="font-mono font-semibold text-primary">{tx.sku_id}</TableCell>
-                        <TableCell className="font-medium">{tx.product_name}</TableCell>
-                        <TableCell className="text-center">{tx.weight_category}</TableCell>
-                        <TableCell className="text-center">
-                          <Badge variant={badgeVariant} className="font-semibold text-[10px] tracking-wider uppercase">
-                            {tx.movement_type}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className={`text-right font-mono font-bold ${tx.quantity > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'}`}>
-                          {tx.quantity > 0 ? `+${tx.quantity}` : tx.quantity}
-                        </TableCell>
-                        <TableCell className="pl-6 text-muted-foreground text-xs">{tx.notes || tx.reference_id || '-'}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

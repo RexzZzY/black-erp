@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useRef, KeyboardEvent } from 'react';
+import React, { useState, useEffect, KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { getDealers, DealerData } from '@/services/dealerService';
+import { useProject } from '@/context/ProjectContext';
+import { getStores, StoreData } from '@/services/storeService';
+import { getSkus, SkuData } from '@/services/productService';
 import { submitInvoice } from '@/services/invoiceService';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -20,44 +22,13 @@ interface LineItemDraft {
   unit_price: string;
 }
 
-// Catalog of spices with weight categories and default prices (LKR)
-const SPICE_CATALOG = [
-  // Chilli Powder
-  { sku_id: 'CP-50G', product_name: 'Chilli Powder', weight_category: '50g', unit_price: 150 },
-  { sku_id: 'CP-100G', product_name: 'Chilli Powder', weight_category: '100g', unit_price: 280 },
-  { sku_id: 'CP-500G', product_name: 'Chilli Powder', weight_category: '500g', unit_price: 1350 },
-  { sku_id: 'CP-1KG', product_name: 'Chilli Powder', weight_category: '1kg', unit_price: 2600 },
-  
-  // Chilli Pieces
-  { sku_id: 'CC-50G', product_name: 'Chilli Pieces', weight_category: '50g', unit_price: 160 },
-  { sku_id: 'CC-100G', product_name: 'Chilli Pieces', weight_category: '100g', unit_price: 300 },
-  { sku_id: 'CC-500G', product_name: 'Chilli Pieces', weight_category: '500g', unit_price: 1400 },
-  { sku_id: 'CC-1KG', product_name: 'Chilli Pieces', weight_category: '1kg', unit_price: 2750 },
-  
-  // Turmeric
-  { sku_id: 'TM-50G', product_name: 'Turmeric', weight_category: '50g', unit_price: 180 },
-  { sku_id: 'TM-100G', product_name: 'Turmeric', weight_category: '100g', unit_price: 350 },
-  { sku_id: 'TM-500G', product_name: 'Turmeric', weight_category: '500g', unit_price: 1600 },
-  { sku_id: 'TM-1KG', product_name: 'Turmeric', weight_category: '1kg', unit_price: 3100 },
-
-  // Curry Powder
-  { sku_id: 'CR-50G', product_name: 'Curry Powder', weight_category: '50g', unit_price: 120 },
-  { sku_id: 'CR-100G', product_name: 'Curry Powder', weight_category: '100g', unit_price: 220 },
-  { sku_id: 'CR-500G', product_name: 'Curry Powder', weight_category: '500g', unit_price: 1050 },
-  { sku_id: 'CR-1KG', product_name: 'Curry Powder', weight_category: '1kg', unit_price: 2000 },
-
-  // Mixed Chilli Powder
-  { sku_id: 'MCP-50G', product_name: 'Mixed Chilli Powder', weight_category: '50g', unit_price: 170 },
-  { sku_id: 'MCP-100G', product_name: 'Mixed Chilli Powder', weight_category: '100g', unit_price: 320 },
-  { sku_id: 'MCP-500G', product_name: 'Mixed Chilli Powder', weight_category: '500g', unit_price: 1500 },
-  { sku_id: 'MCP-1KG', product_name: 'Mixed Chilli Powder', weight_category: '1kg', unit_price: 2900 }
-];
-
 export const InvoiceEntry: React.FC = () => {
   const { user } = useAuth();
+  const { activeProject } = useProject();
   const router = useRouter();
   
-  const [dealers, setDealers] = useState<DealerData[]>([]);
+  const [stores, setStores] = useState<StoreData[]>([]);
+  const [skuCatalog, setSkuCatalog] = useState<SkuData[]>([]);
   const [selectedStoreId, setSelectedStoreId] = useState('');
   const [lineItems, setLineItems] = useState<LineItemDraft[]>([
     { id: 'initial-0', sku_id: '', qty: '', unit_price: '' }
@@ -65,19 +36,29 @@ export const InvoiceEntry: React.FC = () => {
   const [activeRow, setActiveRow] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [showCatalogHint, setShowCatalogHint] = useState(false);
+  const [loading, setLoading] = useState(true);
   
-  // Fetch dealers from database
+  // Fetch stores & SKUs from database
   useEffect(() => {
-    const fetchStores = async () => {
+    const loadConfiguration = async () => {
+      if (!activeProject || !activeProject.id) return;
+      setLoading(true);
       try {
-        const storeList = await getDealers();
-        setDealers(storeList);
+        const [storeList, skuList] = await Promise.all([
+          getStores(activeProject.id),
+          getSkus(activeProject.id)
+        ]);
+        setStores(storeList);
+        setSkuCatalog(skuList);
       } catch (err) {
-        console.error('Error fetching stores:', err);
+        console.error('Error fetching invoice config data:', err);
+      } finally {
+        setLoading(false);
       }
     };
-    fetchStores();
-  }, []);
+    
+    loadConfiguration();
+  }, [activeProject]);
 
   // Global focus management & Command Palette mock
   useEffect(() => {
@@ -96,7 +77,7 @@ export const InvoiceEntry: React.FC = () => {
     
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [lineItems, selectedStoreId]);
+  }, [lineItems, selectedStoreId, skuCatalog, activeProject]);
 
   const totalAmount = lineItems.reduce((acc, item) => {
     const q = parseFloat(item.qty) || 0;
@@ -111,7 +92,7 @@ export const InvoiceEntry: React.FC = () => {
       
       if (field === 'sku_id') {
         // Auto-fill price if SKU exists in catalog
-        const sku = SPICE_CATALOG.find(s => s.sku_id === lineItems[rowIndex].sku_id);
+        const sku = skuCatalog.find(s => s.sku_id === lineItems[rowIndex].sku_id);
         if (sku) {
           updateLineItem(rowIndex, 'unit_price', sku.unit_price.toString());
         }
@@ -178,13 +159,18 @@ export const InvoiceEntry: React.FC = () => {
     e.preventDefault();
     if (submitting) return;
 
+    if (!activeProject || !activeProject.id) {
+      alert('Error: No active project workspace selected.');
+      return;
+    }
+
     const validItems = lineItems.filter(i => i.sku_id && i.qty);
     if (validItems.length === 0 || !selectedStoreId) {
       alert('Error: Store selection and at least one valid Line Item are required.');
       return;
     }
     
-    const store = dealers.find(d => d.id === selectedStoreId);
+    const store = stores.find(d => d.id === selectedStoreId);
     if (!store) {
       alert('Error: Invalid store selected.');
       return;
@@ -199,8 +185,8 @@ export const InvoiceEntry: React.FC = () => {
 
       // Compile finalized line items with descriptions from catalog
       const itemsPayload = validItems.map(item => {
-        const skuInfo = SPICE_CATALOG.find(s => s.sku_id === item.sku_id) || {
-          product_name: 'Unknown Spice',
+        const skuInfo = skuCatalog.find(s => s.sku_id === item.sku_id) || {
+          product_name: 'Unknown Product',
           weight_category: 'Standard'
         };
         return {
@@ -213,6 +199,7 @@ export const InvoiceEntry: React.FC = () => {
       });
 
       await submitInvoice({
+        project_id: activeProject.id,
         invoice_no: invoiceNo,
         store_id: selectedStoreId,
         store_name: store.name,
@@ -235,6 +222,17 @@ export const InvoiceEntry: React.FC = () => {
     }
   };
 
+  if (!activeProject) return null;
+
+  if (loading) {
+    return (
+      <div className="flex h-32 items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <span className="ml-2 text-sm text-muted-foreground">Loading workspace catalogs...</span>
+      </div>
+    );
+  }
+
   return (
     <Card className="border border-border shadow-md">
       <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-6">
@@ -243,28 +241,30 @@ export const InvoiceEntry: React.FC = () => {
           <CardDescription>Enter SKU code, quantity, and unit prices</CardDescription>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button 
-            type="button" 
-            variant="outline" 
-            size="sm"
-            onClick={() => setShowCatalogHint(!showCatalogHint)}
-            className="cursor-pointer"
-          >
-            <BookOpen className="mr-2 h-4 w-4" />
-            {showCatalogHint ? 'Hide Catalog' : 'Show SKU Codes'}
-          </Button>
+          {skuCatalog.length > 0 && (
+            <Button 
+              type="button" 
+              variant="outline" 
+              size="sm"
+              onClick={() => setShowCatalogHint(!showCatalogHint)}
+              className="cursor-pointer"
+            >
+              <BookOpen className="mr-2 h-4 w-4" />
+              {showCatalogHint ? 'Hide Catalog' : 'Show SKU Codes'}
+            </Button>
+          )}
         </div>
       </CardHeader>
       
       <form onSubmit={handleSubmit}>
         <CardContent className="space-y-6 pt-6">
-          {showCatalogHint && (
+          {showCatalogHint && skuCatalog.length > 0 && (
             <div className="rounded-md border border-border bg-muted/40 p-4 max-h-[220px] overflow-y-auto">
               <h3 className="text-sm font-bold text-foreground mb-3 uppercase tracking-wider">
                 System SKU Catalog Codes
               </h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 text-xs font-mono text-muted-foreground">
-                {SPICE_CATALOG.map((cat, idx) => (
+                {skuCatalog.map((cat, idx) => (
                   <div key={idx} className="p-1 hover:bg-muted rounded">
                     <span className="font-bold text-primary">{cat.sku_id}</span>: {cat.product_name} ({cat.weight_category})
                   </div>
@@ -274,29 +274,35 @@ export const InvoiceEntry: React.FC = () => {
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="store_select">Select Store / Dealer</Label>
-            <Select 
-              value={selectedStoreId} 
-              onValueChange={(val) => {
-                if (val) {
-                  setSelectedStoreId(val);
-                  setTimeout(() => {
-                    document.getElementById('sku-0')?.focus();
-                  }, 0);
-                }
-              }}
-            >
-              <SelectTrigger id="store_select" className="w-full">
-                <SelectValue placeholder="-- Select Store --" />
-              </SelectTrigger>
-              <SelectContent>
-                {dealers.map((dealer) => (
-                  <SelectItem key={dealer.id} value={dealer.id!}>
-                    {dealer.name} ({dealer.owner_name})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="store_select">Select Store Branch / Customer</Label>
+            {stores.length === 0 ? (
+              <div className="text-sm text-destructive font-medium bg-destructive/5 border border-destructive/10 p-3 rounded">
+                No stores registered. Please register a store in the Store Directory first.
+              </div>
+            ) : (
+              <Select 
+                value={selectedStoreId} 
+                onValueChange={(val) => {
+                  if (val) {
+                    setSelectedStoreId(val);
+                    setTimeout(() => {
+                      document.getElementById('sku-0')?.focus();
+                    }, 0);
+                  }
+                }}
+              >
+                <SelectTrigger id="store_select" className="w-full">
+                  <SelectValue placeholder="-- Select Store --" />
+                </SelectTrigger>
+                <SelectContent>
+                  {stores.map((store) => (
+                    <SelectItem key={store.id} value={store.id!}>
+                      {store.name} ({store.owner_name})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           <div className="border border-border rounded-md overflow-hidden bg-card">
@@ -331,6 +337,7 @@ export const InvoiceEntry: React.FC = () => {
                           placeholder="Enter SKU..."
                           className="font-mono h-8 uppercase bg-transparent"
                           autoComplete="off"
+                          disabled={stores.length === 0}
                         />
                       </TableCell>
                       <TableCell>
@@ -344,6 +351,7 @@ export const InvoiceEntry: React.FC = () => {
                           placeholder="0"
                           className="font-mono h-8 bg-transparent"
                           autoComplete="off"
+                          disabled={stores.length === 0}
                         />
                       </TableCell>
                       <TableCell>
@@ -357,6 +365,7 @@ export const InvoiceEntry: React.FC = () => {
                           placeholder="0.00"
                           className="font-mono h-8 bg-transparent"
                           autoComplete="off"
+                          disabled={stores.length === 0}
                         />
                       </TableCell>
                       <TableCell className="text-right font-mono font-semibold pr-4">
@@ -369,6 +378,7 @@ export const InvoiceEntry: React.FC = () => {
                           size="icon"
                           onClick={() => removeRow(index)}
                           className="h-8 w-8 text-muted-foreground hover:text-destructive cursor-pointer"
+                          disabled={stores.length === 0}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -387,6 +397,7 @@ export const InvoiceEntry: React.FC = () => {
               size="sm"
               onClick={addRow}
               className="cursor-pointer"
+              disabled={stores.length === 0}
             >
               <Plus className="mr-2 h-4 w-4" />
               Add Row
@@ -415,7 +426,7 @@ export const InvoiceEntry: React.FC = () => {
           </div>
           <Button 
             type="submit" 
-            disabled={submitting} 
+            disabled={submitting || stores.length === 0} 
             className="w-full sm:w-auto cursor-pointer"
           >
             {submitting ? (

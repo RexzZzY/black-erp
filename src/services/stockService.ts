@@ -1,10 +1,14 @@
-import { collection, doc, getDocs, writeBatch, serverTimestamp, getDoc, query, setDoc, increment } from 'firebase/firestore';
+import { collection, doc, getDocs, writeBatch, serverTimestamp, query, where, increment } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { getProducts, getSkus } from './productService';
 
 export type MovementType = 'Inbound' | 'Outbound' | 'Adjustment' | 'Damage';
 
 export interface InventoryTransaction {
   id?: string;
+  project_id: string;
+  store_id: string;
+  store_name: string;
   timestamp: any;
   sku_id: string;
   product_name: string;
@@ -18,6 +22,10 @@ export interface InventoryTransaction {
 }
 
 export interface StockLevel {
+  id?: string;
+  project_id: string;
+  store_id: string;
+  store_name: string;
   sku_id: string;
   product_name: string;
   weight_category: string;
@@ -27,40 +35,41 @@ export interface StockLevel {
   average_selling_price: number;
 }
 
-export const SPICE_PRODUCTS = [
-  'Chilli Powder',
-  'Chilli Pieces',
-  'Turmeric',
-  'Curry Powder',
-  'Mixed Chilli Powder'
-];
-
-export const WEIGHT_CATEGORIES = ['50g', '100g', '500g', '1kg'];
-
 /**
- * Maps product name and weight category to a standard SKU ID.
+ * Sorts weight categories numerically (e.g. 50g < 100g < 500g < 1kg).
  */
-export const getSkuId = (product: string, weight: string): string => {
-  const prefixMap: Record<string, string> = {
-    'Chilli Powder': 'CP',
-    'Chilli Pieces': 'CC',
-    'Turmeric': 'TM',
-    'Curry Powder': 'CR',
-    'Mixed Chilli Powder': 'MCP'
+export const sortWeightCategories = (weights: string[]): string[] => {
+  const parseWeight = (w: string): number => {
+    const clean = w.toLowerCase().trim();
+    const val = parseFloat(clean);
+    if (isNaN(val)) return 0;
+    if (clean.endsWith('kg') || clean.endsWith('k')) {
+      return val * 1000;
+    }
+    return val; // assume grams
   };
-  const prefix = prefixMap[product] || 'SKU';
-  const weightClean = weight.replace(/\s+/g, '').toUpperCase();
-  return `${prefix}-${weightClean}`;
+
+  return [...weights].sort((a, b) => parseWeight(a) - parseWeight(b));
 };
 
 /**
- * Fetches all stock level rollups from Firestore.
+ * Fetches stock level rollups from Firestore for a specific project.
+ * Optionally filters by store.
  */
-export const getStockLevels = async (): Promise<StockLevel[]> => {
-  const querySnapshot = await getDocs(collection(db, 'stock_levels'));
+export const getStockLevels = async (projectId: string, storeId?: string): Promise<StockLevel[]> => {
+  let q = query(
+    collection(db, 'stock_levels'),
+    where('project_id', '==', projectId)
+  );
+  
+  if (storeId) {
+    q = query(q, where('store_id', '==', storeId));
+  }
+  
+  const querySnapshot = await getDocs(q);
   const stockLevels: StockLevel[] = [];
   querySnapshot.forEach((doc) => {
-    stockLevels.push(doc.data() as StockLevel);
+    stockLevels.push({ id: doc.id, ...doc.data() } as StockLevel);
   });
   return stockLevels;
 };
@@ -69,41 +78,73 @@ export const getStockLevels = async (): Promise<StockLevel[]> => {
  * Compiles a structured stock matrix from the flat stock levels.
  * Auto-populates missing matrix combinations with 0 values so the UI displays a clean table.
  */
-export const getStockMatrix = async (): Promise<Record<string, Record<string, StockLevel>>> => {
-  const stockList = await getStockLevels();
+export const getStockMatrix = async (
+  projectId: string,
+  storeId: string
+): Promise<{
+  matrix: Record<string, Record<string, StockLevel>>;
+  weightCategories: string[];
+  products: string[];
+}> => {
+  const [productsList, skusList, stockList] = await Promise.all([
+    getProducts(projectId),
+    getSkus(projectId),
+    getStockLevels(projectId, storeId)
+  ]);
+
+  const productNames = productsList.map(p => p.name);
   
-  // Initialize full matrix structure with defaults
+  // Extract unique weight categories from SKUs
+  const uniqueWeights = Array.from(new Set(skusList.map(s => s.weight_category)));
+  const sortedWeights = sortWeightCategories(uniqueWeights);
+
+  // Initialize full matrix structure with default values
   const matrix: Record<string, Record<string, StockLevel>> = {};
   
-  SPICE_PRODUCTS.forEach((product) => {
+  productNames.forEach((product) => {
     matrix[product] = {};
-    WEIGHT_CATEGORIES.forEach((weight) => {
-      const skuId = getSkuId(product, weight);
-      matrix[product][weight] = {
-        sku_id: skuId,
-        product_name: product,
-        weight_category: weight,
-        current_stock: 0,
-        total_sales_qty: 0,
-        total_revenue: 0,
-        average_selling_price: 0
-      };
+    sortedWeights.forEach((weight) => {
+      // Find if SKU is registered for this product & weight
+      const sku = skusList.find(s => s.product_name === product && s.weight_category === weight);
+      if (sku) {
+        matrix[product][weight] = {
+          project_id: projectId,
+          store_id: storeId,
+          store_name: '',
+          sku_id: sku.sku_id,
+          product_name: product,
+          weight_category: weight,
+          current_stock: 0,
+          total_sales_qty: 0,
+          total_revenue: 0,
+          average_selling_price: sku.unit_price
+        };
+      }
     });
   });
 
   // Overlay actual values from db
   stockList.forEach((level) => {
     if (matrix[level.product_name] && matrix[level.product_name][level.weight_category]) {
-      matrix[level.product_name][level.weight_category] = level;
+      matrix[level.product_name][level.weight_category] = {
+        ...matrix[level.product_name][level.weight_category],
+        ...level,
+        average_selling_price: level.total_sales_qty > 0 
+          ? level.total_revenue / level.total_sales_qty 
+          : level.average_selling_price || matrix[level.product_name][level.weight_category].average_selling_price
+      };
     }
   });
 
-  return matrix;
+  return {
+    matrix,
+    weightCategories: sortedWeights,
+    products: productNames
+  };
 };
 
 /**
  * Prepares updates to stock levels inside a batch.
- * This can be used independently or passed to an invoice submit transaction.
  */
 export const addStockTransactionToBatch = (
   batch: any,
@@ -117,7 +158,9 @@ export const addStockTransactionToBatch = (
   });
 
   // 2. Reference the stock rollup document
-  const stockLevelRef = doc(db, 'stock_levels', txData.sku_id);
+  // Scoped by project_store_sku to support multiple projects and stores cleanly without clash!
+  const docId = `${txData.project_id}_${txData.store_id}_${txData.sku_id}`;
+  const stockLevelRef = doc(db, 'stock_levels', docId);
   
   // Calculate updates
   const isSale = txData.movement_type === 'Outbound';
@@ -125,16 +168,10 @@ export const addStockTransactionToBatch = (
   const saleRevenue = isSale && txData.unit_price ? Math.abs(qtyChange) * txData.unit_price : 0;
   const saleQty = isSale ? Math.abs(qtyChange) : 0;
 
-  // Since Firestore batches can't read-then-write, and standard transactions require reads first,
-  // we do a set with merge or assume the caller reads it. To make it extremely robust and atomic, 
-  // we will perform the update using field increments if possible.
-  // Firestore field increments are native:
-  // we can use increment(qtyChange) for stock.
-  // For average price calculation, we increment total_sales_qty and total_revenue, then calculate average_selling_price.
-  // To avoid divide-by-zero or complex field increments on average_selling_price, we can increment total_revenue and total_sales_qty,
-  // and compute average_selling_price on read (which is more accurate and safer).
-  
   const updatePayload: any = {
+    project_id: txData.project_id,
+    store_id: txData.store_id,
+    store_name: txData.store_name,
     sku_id: txData.sku_id,
     product_name: txData.product_name,
     weight_category: txData.weight_category,

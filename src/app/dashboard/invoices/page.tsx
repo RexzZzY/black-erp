@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getInvoices, updateInvoicePaidStatus, InvoiceData } from '@/services/invoiceService';
+import { useProject } from '@/context/ProjectContext';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -13,6 +14,7 @@ import { Loader2, Plus, Search, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export default function InvoicesPage() {
+  const { activeProject } = useProject();
   const [invoices, setInvoices] = useState<InvoiceData[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL');
@@ -20,9 +22,10 @@ export default function InvoicesPage() {
   const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(null);
 
   const fetchInvoicesList = async () => {
+    if (!activeProject || !activeProject.id) return;
     setLoading(true);
     try {
-      const list = await getInvoices();
+      const list = await getInvoices(activeProject.id);
       setInvoices(list);
     } catch (err) {
       console.error('Error fetching invoices:', err);
@@ -33,7 +36,7 @@ export default function InvoicesPage() {
 
   useEffect(() => {
     fetchInvoicesList();
-  }, []);
+  }, [activeProject]);
 
   const handleTogglePaidStatus = async (id: string, currentStatus: 'PAID' | 'UNPAID') => {
     const nextStatus = currentStatus === 'PAID' ? 'UNPAID' : 'PAID';

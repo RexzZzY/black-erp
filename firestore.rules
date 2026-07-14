@@ -2,53 +2,54 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
+    // Function to check if user is authenticated
+    function isAuth() {
+      return request.auth != null;
+    }
+
     // Function to check if user is admin
     function isAdmin() {
-      return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return isAuth() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
     // Function to check if user is agent
     function isAgent() {
-      return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'agent';
+      return isAuth() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'agent';
     }
 
     match /users/{userId} {
-      // Users can read their own profile. Admins can read/write all.
-      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
-      allow create: if request.auth != null && request.auth.uid == userId && (request.resource.data.role == 'agent' || request.resource.data.role == 'admin');
+      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAuth() && request.auth.uid == userId && (request.resource.data.role == 'agent' || request.resource.data.role == 'admin');
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 
+    match /projects/{projectId} {
+      allow read, write: if isAuth();
+    }
+
+    match /products/{productId} {
+      allow read, write: if isAuth();
+    }
+
     match /skus/{skuId} {
-      // Anyone authenticated can read SKUs. Admins can write.
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+      allow read, write: if isAuth();
     }
 
     match /stores/{storeId} {
-      // Agents can read stores assigned to them. Admins can read/write all.
-      allow read: if isAdmin() || (isAgent() && resource.data.assigned_agent_uid == request.auth.uid);
-      allow write: if isAdmin();
+      allow read, write: if isAuth();
     }
 
     match /invoices/{invoiceId} {
-      // Agents can read/write their own invoices. Admins can read/write all.
-      allow read: if isAdmin() || (isAgent() && resource.data.agent_uid == request.auth.uid);
-      allow create: if isAdmin() || (isAgent() && request.resource.data.agent_uid == request.auth.uid);
-      allow update, delete: if isAdmin() || (isAgent() && resource.data.agent_uid == request.auth.uid);
+      allow read, write: if isAuth();
     }
 
     match /inventory_transactions/{txId} {
-      // Agents can read their own transactions. Admins can read all.
-      // (Requires complex query rules for agent read, simplified here for general read if auth'd)
-      allow read: if request.auth != null;
-      
-      // Agents and Admins can create transactions.
-      allow create: if isAdmin() || isAgent();
-      
-      // Transactions are append-only ledger entries; updates and deletes restricted to Admin.
-      allow update, delete: if isAdmin();
+      allow read, write: if isAuth();
+    }
+
+    match /stock_levels/{stockLevelId} {
+      allow read, write: if isAuth();
     }
   }
 }

@@ -3,36 +3,49 @@
 import React, { useEffect, useState } from 'react';
 import { getInvoices, InvoiceData } from '@/services/invoiceService';
 import { getStockLevels, StockLevel } from '@/services/stockService';
+import { getStores, StoreData } from '@/services/storeService';
+import { useProject } from '@/context/ProjectContext';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Loader2, Plus, ArrowUpRight, TrendingUp, AlertCircle, Award, Package } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { buttonVariants } from '@/components/ui/button';
+import { Loader2, Plus, ArrowUpRight, TrendingUp, AlertCircle, Award, Package, Store } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export default function DashboardPage() {
+  const { activeProject } = useProject();
   const [invoices, setInvoices] = useState<InvoiceData[]>([]);
   const [stockLevels, setStockLevels] = useState<StockLevel[]>([]);
+  const [stores, setStores] = useState<StoreData[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState('ALL');
   const [loading, setLoading] = useState(true);
 
+  const fetchData = async () => {
+    if (!activeProject || !activeProject.id) return;
+    setLoading(true);
+    try {
+      const [invoiceList, stockList, storeList] = await Promise.all([
+        getInvoices(activeProject.id),
+        getStockLevels(activeProject.id),
+        getStores(activeProject.id)
+      ]);
+      setInvoices(invoiceList);
+      setStockLevels(stockList);
+      setStores(storeList);
+    } catch (err) {
+      console.error('Error fetching dashboard statistics:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [invoiceList, stockList] = await Promise.all([
-          getInvoices(),
-          getStockLevels()
-        ]);
-        setInvoices(invoiceList);
-        setStockLevels(stockList);
-      } catch (err) {
-        console.error('Error fetching dashboard statistics:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchData();
-  }, []);
+  }, [activeProject]);
+
+  if (!activeProject) return null;
 
   if (loading) {
     return (
@@ -45,15 +58,24 @@ export default function DashboardPage() {
     );
   }
 
+  // Filter invoices & stock based on store selection
+  const filteredInvoices = selectedStoreId === 'ALL' 
+    ? invoices 
+    : invoices.filter(inv => inv.store_id === selectedStoreId);
+
+  const filteredStock = selectedStoreId === 'ALL'
+    ? stockLevels
+    : stockLevels.filter(lvl => lvl.store_id === selectedStoreId);
+
   // Aggregate stats
-  const totalSales = invoices.reduce((acc, inv) => acc + inv.total_amount, 0);
-  const unpaidSales = invoices.filter(inv => inv.paid_status === 'UNPAID')
-                              .reduce((acc, inv) => acc + inv.total_amount, 0);
-  const totalCommissions = invoices.reduce((acc, inv) => acc + inv.commission_total, 0);
+  const totalSales = filteredInvoices.reduce((acc, inv) => acc + inv.total_amount, 0);
+  const unpaidSales = filteredInvoices.filter(inv => inv.paid_status === 'UNPAID')
+                                      .reduce((acc, inv) => acc + inv.total_amount, 0);
+  const totalCommissions = filteredInvoices.reduce((acc, inv) => acc + inv.commission_total, 0);
   
-  // Calculate active stock valuation (using 500 LKR default placeholder for pricing if average is 0)
-  const totalStockValuation = stockLevels.reduce((acc, item) => {
-    const unitPrice = item.average_selling_price || 500; // Placeholder default price
+  // Calculate stock holding valuation
+  const totalStockValuation = filteredStock.reduce((acc, item) => {
+    const unitPrice = item.average_selling_price || 500;
     return acc + (item.current_stock * unitPrice);
   }, 0);
 
@@ -87,13 +109,26 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Control Center</h1>
-          <p className="text-muted-foreground text-sm">ERP Overview & Diagnostics</p>
+          <p className="text-muted-foreground text-sm">ERP Overview & Diagnostics for {activeProject.name}</p>
         </div>
-        <div className="text-xs text-muted-foreground font-mono">
-          Last Refresh: {new Date().toLocaleTimeString()}
+        
+        {/* Store Selector Filter */}
+        <div className="flex items-center gap-2 bg-card border border-border p-1.5 rounded-lg w-full sm:w-[260px]">
+          <Store className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
+          <Select value={selectedStoreId} onValueChange={(val) => val && setSelectedStoreId(val)}>
+            <SelectTrigger className="border-0 focus:ring-0 focus:ring-offset-0 h-8 bg-transparent w-full">
+              <SelectValue placeholder="All Stores" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Stores</SelectItem>
+              {stores.map(store => (
+                <SelectItem key={store.id} value={store.id!}>{store.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -139,10 +174,10 @@ export default function DashboardPage() {
             Adjust/Replenish Stock
           </Link>
           <Link 
-            href="/dashboard/dealers" 
+            href="/dashboard/stores" 
             className={cn(buttonVariants({ variant: "secondary" }), "cursor-pointer")}
           >
-            Register Dealer Store
+            Register Store
           </Link>
         </CardContent>
       </Card>
@@ -162,7 +197,7 @@ export default function DashboardPage() {
           </Link>
         </CardHeader>
         <CardContent className="pt-6">
-          {invoices.length === 0 ? (
+          {filteredInvoices.length === 0 ? (
             <div className="text-sm text-muted-foreground italic py-4">
               No sales logged. Initiate a transaction above.
             </div>
@@ -179,7 +214,7 @@ export default function DashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {invoices.slice(0, 5).map((inv, idx) => (
+                  {filteredInvoices.slice(0, 5).map((inv, idx) => (
                     <TableRow key={idx}>
                       <TableCell className="font-mono font-semibold text-primary">{inv.invoice_no}</TableCell>
                       <TableCell>{inv.store_name}</TableCell>

@@ -3,15 +3,19 @@
 import React, { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { useProject } from '@/context/ProjectContext';
 import Link from 'next/link';
 import { ModeToggle } from '@/components/mode-toggle';
-import { LayoutDashboard, FileText, Database, Users, LogOut, Loader2 } from 'lucide-react';
+import { LayoutDashboard, FileText, Database, Store, Tag, LogOut, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
+  const { activeProject, loading: projectLoading } = useProject();
   const router = useRouter();
   const pathname = usePathname();
+
+  const isProjectSelectionPage = pathname === '/dashboard/projects';
 
   useEffect(() => {
     if (!loading && !user) {
@@ -19,7 +23,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [user, loading, router]);
 
-  if (loading || !user) {
+  useEffect(() => {
+    if (!loading && user && !projectLoading && !activeProject && !isProjectSelectionPage) {
+      router.push('/dashboard/projects');
+    }
+  }, [user, loading, activeProject, projectLoading, isProjectSelectionPage, router]);
+
+  if (loading || !user || (projectLoading && !isProjectSelectionPage)) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-background text-foreground">
         <div className="flex flex-col items-center gap-2">
@@ -30,23 +40,47 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
+  // If not on selection page and project is not selected yet, show spinner (while redirect triggers)
+  if (!activeProject && !isProjectSelectionPage) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-background text-foreground">
+        <div className="flex flex-col items-center gap-2">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <span className="text-sm font-medium text-muted-foreground">Verifying workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
   const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Invoices', path: '/dashboard/invoices', icon: FileText },
     { label: 'Stock Tracker', path: '/dashboard/stock', icon: Database },
-    { label: 'Dealers', path: '/dashboard/dealers', icon: Users },
+    { label: 'Stores', path: '/dashboard/stores', icon: Store },
+    { label: 'Products & SKUs', path: '/dashboard/products', icon: Tag },
   ];
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       {/* Sidebar navigation */}
-      <aside className="w-64 border-r border-border bg-card flex flex-col justify-between p-6">
+      <aside className="w-64 border-r border-border bg-card flex flex-col justify-between p-6 shrink-0">
         <div>
-          <div className="flex items-center justify-between mb-8">
-            <span className="text-lg font-bold tracking-tight bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-              Ceylon Rasa ERP
-            </span>
-            <ModeToggle />
+          <div className="flex flex-col gap-2 mb-8">
+            <div className="flex items-center justify-between">
+              <span className="text-lg font-bold tracking-tight bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent truncate max-w-[140px]" title={activeProject?.name || 'Ceylon Rasa ERP'}>
+                {activeProject?.name || 'Ceylon Rasa ERP'}
+              </span>
+              <ModeToggle />
+            </div>
+            {activeProject && (
+              <Link 
+                href="/dashboard/projects" 
+                className="text-[11px] text-primary hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Switch Workspace
+              </Link>
+            )}
           </div>
           
           <nav className="flex flex-col gap-1">
