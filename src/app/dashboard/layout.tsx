@@ -1,40 +1,68 @@
-'use client';
+"use client";
 
-import React, { useEffect } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
-import { useAuth } from '@/context/AuthContext';
-import { useProject } from '@/context/ProjectContext';
-import Link from 'next/link';
-import { ModeToggle } from '@/components/mode-toggle';
-import { LayoutDashboard, FileText, Database, Store, Tag, LogOut, Loader2, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import React, { useEffect } from "react";
+import { useRouter, usePathname } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { useProject } from "@/context/ProjectContext";
+import Link from "next/link";
+import { ModeToggle } from "@/components/mode-toggle";
+import {
+  LayoutDashboard,
+  FileText,
+  Database,
+  Store,
+  Tag,
+  LogOut,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const { user, loading, logout } = useAuth();
   const { activeProject, loading: projectLoading } = useProject();
   const router = useRouter();
   const pathname = usePathname();
 
-  const isProjectSelectionPage = pathname === '/dashboard/projects';
+  const isProjectSelectionPage = pathname === "/dashboard/projects";
 
   useEffect(() => {
     if (!loading && !user) {
-      router.push('/login');
+      router.push("/login");
     }
   }, [user, loading, router]);
 
   useEffect(() => {
-    if (!loading && user && !projectLoading && !activeProject && !isProjectSelectionPage) {
-      router.push('/dashboard/projects');
+    if (
+      !loading &&
+      user &&
+      !projectLoading &&
+      !activeProject &&
+      !isProjectSelectionPage
+    ) {
+      router.push("/dashboard/projects");
     }
-  }, [user, loading, activeProject, projectLoading, isProjectSelectionPage, router]);
+  }, [
+    user,
+    loading,
+    activeProject,
+    projectLoading,
+    isProjectSelectionPage,
+    router,
+  ]);
 
   if (loading || !user || (projectLoading && !isProjectSelectionPage)) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-background text-foreground">
         <div className="flex flex-col items-center gap-2">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <span className="text-sm font-medium text-muted-foreground">Loading system modules...</span>
+          <span className="text-sm font-medium text-muted-foreground">
+            Loading system modules...
+          </span>
         </div>
       </div>
     );
@@ -46,18 +74,54 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex h-screen w-screen items-center justify-center bg-background text-foreground">
         <div className="flex flex-col items-center gap-2">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <span className="text-sm font-medium text-muted-foreground">Verifying workspace...</span>
+          <span className="text-sm font-medium text-muted-foreground">
+            Verifying workspace...
+          </span>
         </div>
       </div>
     );
   }
 
+  // If no active workspace is selected, show a premium full-width view with a top bar
+  if (!activeProject) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
+        {/* Top-bar for global actions when no workspace is active */}
+        <header className="flex h-16 items-center justify-between border-b border-border bg-card px-8 shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="text-lg font-bold tracking-tight bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+              Black ERPP
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            <ModeToggle />
+            <div className="hidden text-sm text-muted-foreground md:block">
+              {user.email}
+            </div>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={logout}
+              className="flex items-center gap-2 cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+              Terminate Session
+            </Button>
+          </div>
+        </header>
+
+        {/* Main Content Area */}
+        <main className="flex-1 overflow-y-auto">{children}</main>
+      </div>
+    );
+  }
+
   const navItems = [
-    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-    { label: 'Invoices', path: '/dashboard/invoices', icon: FileText },
-    { label: 'Stock Tracker', path: '/dashboard/stock', icon: Database },
-    { label: 'Stores', path: '/dashboard/stores', icon: Store },
-    { label: 'Products & SKUs', path: '/dashboard/products', icon: Tag },
+    { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+    { label: "Invoices", path: "/dashboard/invoices", icon: FileText },
+    { label: "Stock Tracker", path: "/dashboard/stock", icon: Database },
+    { label: "Stores", path: "/dashboard/stores", icon: Store },
+    { label: "Products & SKUs", path: "/dashboard/products", icon: Tag },
   ];
 
   return (
@@ -67,14 +131,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div>
           <div className="flex flex-col gap-2 mb-8">
             <div className="flex items-center justify-between">
-              <span className="text-lg font-bold tracking-tight bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent truncate max-w-[140px]" title={activeProject?.name || 'Ceylon Rasa ERP'}>
-                {activeProject?.name || 'Ceylon Rasa ERP'}
+              <span
+                className="text-lg font-bold tracking-tight bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent truncate max-w-[140px]"
+                title={activeProject?.name || "Black ERPP"}
+              >
+                {activeProject?.name || "Black ERPP"}
               </span>
               <ModeToggle />
             </div>
             {activeProject && (
-              <Link 
-                href="/dashboard/projects" 
+              <Link
+                href="/dashboard/projects"
                 className="text-[11px] text-primary hover:underline flex items-center gap-1 font-semibold cursor-pointer"
               >
                 <RefreshCw className="h-3 w-3" />
@@ -82,19 +149,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </Link>
             )}
           </div>
-          
+
           <nav className="flex flex-col gap-1">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.path || (item.path !== '/dashboard' && pathname.startsWith(item.path));
+              const isActive =
+                pathname === item.path ||
+                (item.path !== "/dashboard" && pathname.startsWith(item.path));
               return (
-                <Link 
-                  key={item.path} 
+                <Link
+                  key={item.path}
                   href={item.path}
                   className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                    isActive 
-                      ? 'bg-primary text-primary-foreground' 
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    isActive
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
                   <Icon className="h-4 w-4" />
@@ -108,12 +177,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* User profile & logout */}
         <div className="border-t border-border pt-4 flex flex-col gap-3">
           <div className="px-3">
-            <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Agent</p>
-            <p className="text-sm font-medium text-foreground truncate mt-0.5" title={user.email || ''}>
+            <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
+              Agent
+            </p>
+            <p
+              className="text-sm font-medium text-foreground truncate mt-0.5"
+              title={user.email || ""}
+            >
               {user.email}
             </p>
           </div>
-          <Button 
+          <Button
             variant="destructive"
             size="sm"
             onClick={logout}
@@ -127,9 +201,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main Content Area */}
       <main className="flex-1 p-8 overflow-y-auto max-h-screen">
-        <div className="max-w-6xl mx-auto">
-          {children}
-        </div>
+        <div className="max-w-6xl mx-auto">{children}</div>
       </main>
     </div>
   );
